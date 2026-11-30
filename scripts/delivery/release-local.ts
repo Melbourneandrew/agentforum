@@ -123,6 +123,7 @@ const stop = async (child: ChildProcess) => {
 };
 let step = "arguments";
 let httpStatus: number | undefined;
+let failureCode: string | undefined;
 const qualify = async () => {
   assert.deepEqual(
     process.argv.slice(2),
@@ -381,6 +382,7 @@ const qualify = async () => {
         const response = await localFetch(`${base}/v1/search?payload=%7B%7D`, {
           signal: AbortSignal.timeout(1000),
         }).catch(() => undefined);
+        httpStatus = response?.status;
         if (response?.status === 200) return;
         await response?.body?.cancel();
         await delay(100);
@@ -443,6 +445,11 @@ const qualify = async () => {
     ) =>
       inspectReadiness(artifact, activation).pipe(
         Effect.provideService(ReadinessHttp, readinessHttp),
+        Effect.tapError((error) =>
+          Effect.sync(() => {
+            failureCode = error.code;
+          }),
+        ),
       );
     const ports: typeof ReleasePorts.Service = {
       build: () => Effect.succeed(prepared.artifact),
@@ -577,6 +584,10 @@ const qualify = async () => {
           ),
         ),
       );
+      if (Either.isLeft(result)) {
+        step = `local-root-${mode}-${result.left.stage}`;
+        failureCode ??= result.left.code;
+      }
       assert.ok(
         Either.isRight(result),
         "Local built surfaces must pass readiness",
@@ -769,6 +780,7 @@ await qualify()
         status: "local-qualification-failed",
         step,
         httpStatus,
+        failureCode,
         provider: "not-run",
       }),
     );
