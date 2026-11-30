@@ -970,6 +970,7 @@ it("complete archived Worker retains data on exact newer native schema; real con
     const nativeOwner = (
       data?: typeof selection,
       operation: "update" | "recover" = "recover",
+      changeAfterBuild = false,
     ) =>
       Effect.either(
         ownerReleaseCommand([
@@ -984,7 +985,21 @@ it("complete archived Worker retains data on exact newer native schema; real con
               expect(input.mode).toBe("native");
               return Effect.succeed({ ...nativeContext, operation });
             },
-            ...(data === undefined ? {} : { recovery: Effect.succeed(data) }),
+            ...(data === undefined
+              ? {}
+              : {
+                  recovery: changeAfterBuild
+                    ? Effect.tryPromise({
+                        try: () =>
+                          writeFile(
+                            ownerNativePath,
+                            `${JSON.stringify(ownerNativeRaw)}\n`,
+                          ),
+                        catch: () =>
+                          failure("configuration", "test-input-write-failed"),
+                      }).pipe(Effect.as(data))
+                    : Effect.succeed(data),
+                }),
             credential: Effect.suspend(() => {
               nativeCredentials++;
               return Effect.fail(
@@ -1015,6 +1030,16 @@ it("complete archived Worker retains data on exact newer native schema; real con
       "recovery-evidence-unverified",
     );
     expect(nativeCredentials).toBe(2);
+    // The trusted parent's DATA selection runs after the real fresh IPC build;
+    // even same-identity input bytes changing then must deny before credential.
+    const changedNative = await Effect.runPromise(
+      nativeOwner(selection, "recover", true),
+    );
+    expect(Either.isLeft(changedNative) && changedNative.left.code).toBe(
+      "native-input-changed",
+    );
+    expect(nativeCredentials).toBe(2);
+    await writeFile(ownerNativePath, JSON.stringify(ownerNativeRaw));
     // Resolved data cannot inject capture policy or redirect migrations/origin.
     const nativeFresh = Schema.decodeUnknownSync(
       Schema.Record({ key: Schema.String, value: Schema.Unknown }),
