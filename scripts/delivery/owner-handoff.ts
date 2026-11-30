@@ -1,5 +1,16 @@
-// Retained WO33 owner-CLI handoff only. No provisioning, migration, activation,
+// Retained identity verification and native DATA decoding. No provisioning, migration, activation,
 // domain changes or grant inference from token presence/read success.
+import {
+  closeSync,
+  constants,
+  fstatSync,
+  lstatSync,
+  openSync,
+  readFileSync,
+  realpathSync,
+} from "node:fs";
+import { dirname, resolve } from "node:path";
+import { isDeepStrictEqual } from "node:util";
 import { Context, Effect, Option, Schema } from "effect";
 import { withIdentityFile } from "./identity-file.js";
 import {
@@ -13,7 +24,12 @@ import {
 import { IdentityStore } from "./provision.js";
 import { Provider } from "./provider.js";
 import { ExecutorRef, sameIdentity } from "./release-control.js";
-import { cliIdentity } from "./release-config.js";
+import {
+  cliIdentity,
+  decodeConfig,
+  nativeIdentity,
+  type prepareTarget,
+} from "./release-config.js";
 import type {
   EntryInput,
   EntryAuthorization,
@@ -47,36 +63,13 @@ export const deniedOwnerAccess: typeof OwnerReleaseAccess.Service = {
   ),
 };
 
-export const verifyOwnerHandoff = (input: EntryInput) =>
+// Readbacks verify an already authorized tuple; they never create grants or
+// resources. Shared by CLI journal and programmatic native admission.
+export const verifyRetainedIdentity = (
+  identity: typeof Identity.Type,
+  provider: typeof Provider.Service,
+) =>
   Effect.gen(function* () {
-    if (input.mode !== "cli")
-      return yield* Effect.fail(
-        failure("authorization", "native-authorization-handoff-unproved"),
-      );
-    const access = yield* OwnerReleaseAccess;
-    const context = yield* access.authorize(input).pipe(
-      Effect.flatMap(Schema.decodeUnknown(OwnerContext)),
-      Effect.mapError(() =>
-        failure("authorization", "owner-execution-authorization-unconfigured"),
-      ),
-    );
-    const store = yield* IdentityStore;
-    const previous = yield* store.read;
-    if (Option.isNone(previous))
-      return yield* Effect.fail(
-        failure("configuration", "retained-identity-required"),
-      );
-    const identity = yield* cliIdentity(previous.value);
-    if (identity.accountId !== context.accountId)
-      return yield* Effect.fail(
-        failure("authorization", "owner-account-mismatch"),
-      );
-    if (context.identity && !sameIdentity(context.identity, identity))
-      return yield* Effect.fail(
-        failure("authorization", "parent-retained-identity-mismatch"),
-      );
-    // Construction/credential access is lazy and AFTER authority plus journal checks.
-    const provider = yield* access.provider;
     const database = yield* provider
       .database(identity.accountId, identity.databaseId)
       .pipe(
@@ -124,6 +117,132 @@ export const verifyOwnerHandoff = (input: EntryInput) =>
           failure("provisioning", "retained-worker-binding-conflict"),
         );
     }
+  });
+
+// This file is DATA, not an authorization handoff. The caller must first admit
+// the actual ParentExecution. Never use its fields as build/config overrides.
+export const readNativeInput = (
+  input: string,
+  expected: typeof Identity.Type,
+) =>
+  Effect.gen(function* () {
+    const path = resolve(input);
+    const read = Effect.try({
+      try: () => {
+        if (!input || realpathSync(path) !== path || !lstatSync(path).isFile())
+          throw new Error("unsafe native input");
+        const descriptor = openSync(
+          path,
+          constants.O_RDONLY | constants.O_NOFOLLOW,
+        );
+        try {
+          if (!fstatSync(descriptor).isFile() || realpathSync(path) !== path)
+            throw new Error("unsafe native input");
+          return readFileSync(descriptor, "utf8");
+        } finally {
+          closeSync(descriptor);
+        }
+      },
+      catch: () =>
+        failure("configuration", "native-input-unreadable-or-unsafe"),
+    });
+    const text = yield* read;
+    const raw = yield* decodeConfig(text).pipe(
+      Effect.flatMap(
+        Schema.decodeUnknown(
+          Schema.Record({ key: Schema.String, value: Schema.Unknown }),
+        ),
+      ),
+      Effect.mapError(() => failure("configuration", "native-config-invalid")),
+    );
+    const identity = yield* nativeIdentity(raw, {
+      accountId: expected.accountId,
+      defaultOrigin: expected.defaultOrigin,
+    });
+    if (!sameIdentity(identity, expected))
+      return yield* Effect.fail(
+        failure("authorization", "parent-retained-identity-mismatch"),
+      );
+    const bindings = yield* Schema.decodeUnknown(
+      Schema.Array(Schema.Struct({ migrations_dir: Schema.String })),
+    )(raw.d1_databases).pipe(
+      Effect.mapError(() => failure("configuration", "native-config-invalid")),
+    );
+    const binding = bindings[0];
+    if (!binding)
+      return yield* Effect.fail(
+        failure("configuration", "native-config-invalid"),
+      );
+    const vars =
+      raw.vars === undefined
+        ? {}
+        : yield* Schema.decodeUnknown(
+            Schema.Record({ key: Schema.String, value: Schema.Unknown }),
+          )(raw.vars).pipe(
+            Effect.mapError(() =>
+              failure("configuration", "native-config-invalid"),
+            ),
+          );
+    return {
+      identity,
+      verify: read.pipe(
+        Effect.flatMap((current) =>
+          current === text
+            ? Effect.void
+            : Effect.fail(failure("configuration", "native-input-changed")),
+        ),
+      ),
+      verifyPrepared: (
+        target: Effect.Effect.Success<
+          ReturnType<typeof prepareTarget>
+        >["target"],
+      ) => {
+        const complete: Readonly<Record<string, unknown>> = target;
+        return resolve(dirname(path), binding.migrations_dir) !==
+          target.d1_databases[0]?.migrations_dir ||
+          (Object.hasOwn(raw, "observability") &&
+            !isDeepStrictEqual(raw.observability, complete.observability)) ||
+          (Object.hasOwn(vars, "CANONICAL_ORIGIN") &&
+            vars.CANONICAL_ORIGIN !== target.vars.CANONICAL_ORIGIN)
+          ? Effect.fail(
+              failure("configuration", "native-config-policy-conflict"),
+            )
+          : Effect.void;
+      },
+    };
+  });
+
+export const verifyOwnerHandoff = (input: EntryInput) =>
+  Effect.gen(function* () {
+    if (input.mode !== "cli")
+      return yield* Effect.fail(
+        failure("authorization", "native-authorization-handoff-unproved"),
+      );
+    const access = yield* OwnerReleaseAccess;
+    const context = yield* access.authorize(input).pipe(
+      Effect.flatMap(Schema.decodeUnknown(OwnerContext)),
+      Effect.mapError(() =>
+        failure("authorization", "owner-execution-authorization-unconfigured"),
+      ),
+    );
+    const store = yield* IdentityStore;
+    const previous = yield* store.read;
+    if (Option.isNone(previous))
+      return yield* Effect.fail(
+        failure("configuration", "retained-identity-required"),
+      );
+    const identity = yield* cliIdentity(previous.value);
+    if (identity.accountId !== context.accountId)
+      return yield* Effect.fail(
+        failure("authorization", "owner-account-mismatch"),
+      );
+    if (context.identity && !sameIdentity(context.identity, identity))
+      return yield* Effect.fail(
+        failure("authorization", "parent-retained-identity-mismatch"),
+      );
+    // Construction/credential access is lazy and AFTER authority plus journal checks.
+    const provider = yield* access.provider;
+    yield* verifyRetainedIdentity(identity, provider);
     return { identity, executorRef: context.executorRef };
   });
 
