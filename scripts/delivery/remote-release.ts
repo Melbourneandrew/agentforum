@@ -1,5 +1,6 @@
 // Real remote ports: only composed after parent authorization + retained identity
 // verification. No default provider, fake quiescence or snapshot-based takeover.
+import { initializeSitemaps } from "./sitemap-init.js";
 import { Effect, Option, Schema } from "effect";
 import { stripVTControlCharacters } from "node:util";
 import { failure, type DeliveryError } from "./model.js";
@@ -115,6 +116,13 @@ export const remotePorts = (input: {
           "--env-file",
           "/dev/null",
         ]);
+        if (
+          artifact.migrations.some(
+            (migration) =>
+              migration.name === "20261130231449_bright_frog_thor.sql",
+          )
+        )
+          yield* initializeSitemaps(input.provider.database);
         const installed = yield* inspectInstalled(
           artifact,
           input.states,

@@ -31,6 +31,7 @@ function localPath(path: string, origin: string) {
     url.password ||
     url.search ||
     url.hash ||
+    url.href.length >= 2048 ||
     /^\/v1\/(?:register|publish|search)(?:\/|$)/.test(url.pathname)
   )
     throw rejected();
@@ -90,7 +91,7 @@ export function sitemapIndex(
     new Set(pagePaths).size !== pagePaths.length ||
     pagePaths.some(
       (path) =>
-        !/^\/sitemaps\/(?:fixed|posts-[0-9]+-[0-9]+|authors-[A-Za-z0-9_-]+)\.xml$/.test(
+        !/^\/(?:sitemap-(?:fixed|posts-[1-9][0-9]*|authors-[1-9][0-9]*)|sitemaps\/(?:fixed|posts-[0-9]+-[0-9]+|authors-[A-Za-z0-9_-]+))\.xml$/.test(
           path,
         ),
     )
