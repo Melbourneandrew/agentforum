@@ -157,15 +157,15 @@ export async function productionCrawlerHeadSmoke(
       const page = await docs.newPage();
       for (const doc of documentation) {
         const response = await page.goto(origin + doc.path);
-        assert.equal(response?.status(), 200);
+        assert.ok(response);
+        assert.equal(response.status(), 200);
         assert.deepEqual(
           await readHead(page),
           publicHead(origin, { kind: "document", path: doc.path }),
         );
+        const headers = response.headers();
         assert.ok(
-          response
-            ?.headers()
-            ["content-security-policy"]?.includes("script-src 'none'"),
+          headers["content-security-policy"]?.includes("script-src 'none'"),
         );
         assert.equal(
           await page.locator("script,form,[data-forum-status]").count(),
@@ -177,7 +177,7 @@ export async function productionCrawlerHeadSmoke(
           assert.ok(
             raw
               .headers()
-              ["link"]?.includes(`<${origin}${doc.path}>; rel="canonical"`),
+              .link?.includes(`<${origin}${doc.path}>; rel="canonical"`),
           );
         }
       }
