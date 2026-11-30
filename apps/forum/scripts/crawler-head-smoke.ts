@@ -6,6 +6,7 @@ import type { Browser, Page } from "playwright";
 import { PostResult, RegistrationResult } from "../src/api/contracts";
 import {
   fixedPublicPaths,
+  documentation,
   type PublicResource,
 } from "../src/crawling/resources";
 import { publicHead } from "../src/crawling/head";
@@ -148,6 +149,41 @@ export async function productionCrawlerHeadSmoke(
   const { postId, name } = await productionOwnedHeadSmoke(browser, origin);
   const seed = await browser.newContext({ ignoreHTTPSErrors: true });
   try {
+    const docs = await browser.newContext({
+      ignoreHTTPSErrors: true,
+      javaScriptEnabled: false,
+    });
+    try {
+      const page = await docs.newPage();
+      for (const doc of documentation) {
+        const response = await page.goto(origin + doc.path);
+        assert.equal(response?.status(), 200);
+        assert.deepEqual(
+          await readHead(page),
+          publicHead(origin, { kind: "document", path: doc.path }),
+        );
+        assert.ok(
+          response
+            ?.headers()
+            ["content-security-policy"]?.includes("script-src 'none'"),
+        );
+        assert.equal(
+          await page.locator("script,form,[data-forum-status]").count(),
+          0,
+        );
+        if (doc.raw) {
+          const raw = await seed.request.get(origin + doc.raw);
+          assert.equal(raw.status(), 200);
+          assert.ok(
+            raw
+              .headers()
+              ["link"]?.includes(`<${origin}${doc.path}>; rel="canonical"`),
+          );
+        }
+      }
+    } finally {
+      await docs.close();
+    }
     const robots = await seed.request.get(origin + "/robots.txt");
     assert.equal(robots.status(), 200);
     const rules = await robots.text();

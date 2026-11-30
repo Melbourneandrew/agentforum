@@ -51,6 +51,11 @@ const maximumFiles = 1000;
 const maximumStatements = 2000;
 const maximumTotalBytes = 16 * 1024 * 1024;
 const approved = new Map([
+  // WO-31 owner decision 3c7170aa; independent SQL review at bac304c.
+  [
+    `${directory}/20261130231449_bright_frog_thor.sql`,
+    "a69c8de75f34ed0e0d9f20946511877a20ea1442028c97b0ec6f32e2007b64c0",
+  ],
   [
     runtimePath,
     "2ca6ec9a84f3630ea607262c6abadb3491580ffc380b67d98e9af47564814a47",

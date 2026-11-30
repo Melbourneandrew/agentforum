@@ -1,5 +1,5 @@
 import { serveCrawler } from "../crawling/serve.js";
-import { canonicalHeaders, serveStaticDocs } from "../crawling/static.js";
+import { serveStaticDocs } from "../crawling/static.js";
 import { readClient } from "../../app/browsing/client-manifest.js";
 import { discoveryPaths, discoveryResponse } from "../discovery/responses.js";
 import {
@@ -118,10 +118,7 @@ const makeHandler = (render: Render) => ({
       (request.method === "GET" || request.method === "HEAD")
     )
       return secure(
-        canonicalHeaders(discoveryResponse(url.pathname, origin), origin, {
-          kind: "document",
-          path: url.pathname,
-        }),
+        discoveryResponse(url.pathname, origin),
         request.method === "HEAD",
         api,
       );

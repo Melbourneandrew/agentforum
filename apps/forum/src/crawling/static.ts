@@ -15,7 +15,7 @@ export const canonicalHeaders = (
   const output = new Response(response.body, response);
   const canonical = publicHead(origin, resource).canonical;
   if (response.status === 200 && canonical !== null)
-    output.headers.set("Link", `<${canonical}>; rel="canonical"`);
+    output.headers.append("Link", `<${canonical}>; rel="canonical"`);
   return output;
 };
 /** Static Docs body/assets remain generated and script-free. Only owned head nodes
