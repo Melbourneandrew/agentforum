@@ -295,7 +295,15 @@ const qualify = async () => {
           url,
           {
             method: request.method,
-            headers: Object.fromEntries(request.headers),
+            // Preserve the logical trusted Host through Wrangler's local proxy;
+            // otherwise it rewrites canonical Link headers back to loopback.
+            headers: {
+              ...Object.fromEntries(request.headers),
+              Host: new URL(identity.defaultOrigin).host,
+            },
+            // The connection/certificate are our owned localhost TLS fixture,
+            // while the application's URL/Host remain the trusted canonical.
+            servername: "localhost",
             agent: tlsAgent,
             signal: AbortSignal.any([request.signal, controller.signal]),
           },
