@@ -34,7 +34,15 @@ import {
   ownerReleaseCommand,
   ParentExecution,
   type OwnerScope,
+  type NativeOwnerScope,
 } from "./owner-executor.js";
+import { readNativeInput, verifyRetainedIdentity } from "./owner-handoff.js";
+import {
+  entryCommand,
+  EntryAdapters,
+  EntryAuthorization,
+} from "./release-entry-command.js";
+import type { Provider } from "./provider.js";
 import { Identity, failure } from "./model.js";
 import { decodeConfig, prepareTarget } from "./release-config.js";
 import {
@@ -51,18 +59,9 @@ import {
   bootstrapControl,
   NativeControlMigrations,
 } from "./control-bootstrap.js";
-import {
-  ControlDatabase,
-  makeControlCoordinator,
-  readControl,
-} from "./release-control.js";
-import {
-  ReleaseCoordinator,
-  ReleasePorts,
-  type Artifact,
-} from "./release-model.js";
+import { ControlDatabase, readControl } from "./release-control.js";
+import { ReleasePorts, type Artifact } from "./release-model.js";
 import { inspectInstalled, physicalStates } from "./remote-state.js";
-import { release } from "./release.js";
 import {
   RegistrationResult,
   PostResult,
@@ -508,28 +507,106 @@ it("complete archived Worker retains data on exact newer native schema; real con
           ),
         ),
     };
+    const nativeInputPath = join(state, "native-resolved.json");
+    const nativeRaw = {
+      name: identity.workerName,
+      account_id: identity.accountId,
+      d1_databases: prepared.target.d1_databases,
+    };
+    await writeFile(nativeInputPath, JSON.stringify(nativeRaw));
+    // Provider metadata here is an INJECTED UNIT FIXTURE, not Cloudflare proof.
+    // Below it the existing entry/lifecycle/coordinator, SQL/history, complete
+    // workerd and retained application records are real local components.
+    const metadata: typeof Provider.Service = {
+      database: (account, id) =>
+        Effect.sync(() => {
+          expect(account).toBe(identity.accountId);
+          expect(id).toBe(identity.databaseId);
+          return { uuid: identity.databaseId, name: identity.databaseName };
+        }),
+      subdomain: () => Effect.succeed("fixture"),
+      worker: () => Effect.succeed(Option.none()),
+      create: () => Effect.die("native must not recreate retained database"),
+    };
     const execute = async (
       selected: typeof ReleasePorts.Service,
       ownerId: string,
       executorRef: string,
-    ) => {
-      const coordinator = await Effect.runPromise(
-        makeControlCoordinator({
-          artifact: prepared.artifact,
-          ownerId,
-          executorRef,
-        }).pipe(Effect.provideService(ControlDatabase, controls.database)),
-      );
-      return Effect.runPromise(
+      artifact: Artifact = prepared.artifact,
+      operation: "update" | "recover" = "update",
+    ) =>
+      Effect.runPromise(
         Effect.either(
-          release({ identity, sourceRevision, operation: "update" }).pipe(
-            Effect.provideService(ReleasePorts, selected),
-            Effect.provideService(ReleaseCoordinator, coordinator),
-            Effect.provideService(ControlDatabase, controls.database),
+          entryCommand([
+            "native",
+            "--resolved-config",
+            nativeInputPath,
+            "--operation",
+            operation,
+          ]).pipe(
+            Effect.provideService(EntryAuthorization, {
+              // Explicit trusted TEST admission: never a shipped parent factory.
+              admit: (input) =>
+                Effect.gen(function* () {
+                  expect(input.mode).toBe("native");
+                  expect(input.operation).toBe(operation);
+                  const data = yield* readNativeInput(
+                    input.inputPath,
+                    identity,
+                  );
+                  yield* data.verifyPrepared(prepared.target);
+                  yield* data.verify;
+                  yield* verifyRetainedIdentity(identity, metadata);
+                  return { identity: data.identity, executorRef };
+                }),
+            }),
+            Effect.provideService(EntryAdapters, {
+              prepare: (_input, admission) =>
+                Effect.sync(() => {
+                  expect(admission.identity).toEqual(identity);
+                  expect(artifact.identity.databaseId).toBe(
+                    identity.databaseId,
+                  );
+                  return {
+                    artifact,
+                    ports: selected,
+                    database: controls.database,
+                    bootstrap: controls.bootstrap,
+                    ownerId,
+                  };
+                }),
+            }),
           ),
         ),
       );
-    };
+    const terminalFailure = await execute(
+      {
+        ...ports,
+        // Injected known terminal failure tests the ACTUAL native entry/control
+        // barrier. The successful migration/retry below invokes real Wrangler D1.
+        migrate: (artifact, token) =>
+          Effect.succeed({
+            ...token,
+            identity,
+            sourceRevision,
+            artifactDigest: artifact.artifactDigest,
+            operationRef: "local:native:injected-terminal-failure",
+            outcome: "failed",
+          }),
+      },
+      "66666666-6666-6666-6666-666666666666",
+      "local:native:terminal-failure",
+    );
+    expect(Either.isLeft(terminalFailure) && terminalFailure.left.code).toBe(
+      "migration-terminal-failure",
+    );
+    expect(activations).toBe(0);
+    const failedControl = await Effect.runPromise(
+      readControl(controls.database),
+    );
+    expect(Option.isSome(failedControl) && failedControl.value.phase).toBe(
+      "idle",
+    );
     const executorRef = "local:archive:acknowledged-stop";
     const stoppedPorts = stopAfterAcknowledgedMigration({
       ports,
@@ -871,6 +948,117 @@ it("complete archived Worker retains data on exact newer native schema; real con
       operation: "recover",
       grants: ["d1:read", "d1:write", "worker:read", "worker:deploy"],
     };
+    const { journalPath, ...withoutJournal } = context;
+    expect(journalPath).toBe(journal);
+    const nativeContext: NativeOwnerScope = withoutJournal;
+    // Owner admission consumes source-native migration paths, not archive paths.
+    const ownerNativePath = join(state, "owner-native-resolved.json");
+    const ownerNativeRaw = {
+      name: identity.workerName,
+      account_id: identity.accountId,
+      d1_databases: [
+        {
+          binding: "DB",
+          database_name: identity.databaseName,
+          database_id: identity.databaseId,
+          migrations_dir: join(root, "apps/forum/migrations"),
+        },
+      ],
+    };
+    await writeFile(ownerNativePath, JSON.stringify(ownerNativeRaw));
+    let nativeCredentials = 0;
+    const nativeOwner = (
+      data?: typeof selection,
+      operation: "update" | "recover" = "recover",
+    ) =>
+      Effect.either(
+        ownerReleaseCommand([
+          "native",
+          "--resolved-config",
+          ownerNativePath,
+          "--operation",
+          operation,
+        ]).pipe(
+          Effect.provideService(ParentExecution, {
+            authorize: (input) => {
+              expect(input.mode).toBe("native");
+              return Effect.succeed({ ...nativeContext, operation });
+            },
+            ...(data === undefined ? {} : { recovery: Effect.succeed(data) }),
+            credential: Effect.suspend(() => {
+              nativeCredentials++;
+              return Effect.fail(
+                failure("authorization", "native-test-stop-before-provider"),
+              );
+            }),
+          }),
+        ),
+      );
+    // Genuine supported A, current B tooling and actual private IPC fresh build.
+    // Stop before provider construction; this does NOT prove a provider launcher.
+    const nativeUpdate = await Effect.runPromise(
+      nativeOwner(undefined, "update"),
+    );
+    expect(Either.isLeft(nativeUpdate) && nativeUpdate.left.code).toBe(
+      "native-test-stop-before-provider",
+    );
+    expect(nativeCredentials).toBe(1);
+    const nativeRecover = await Effect.runPromise(nativeOwner(selection));
+    expect(Either.isLeft(nativeRecover) && nativeRecover.left.code).toBe(
+      "native-test-stop-before-provider",
+    );
+    expect(nativeCredentials).toBe(2);
+    const nativeForged = await Effect.runPromise(
+      nativeOwner({ ...selection, witness: { ...witness } }),
+    );
+    expect(Either.isLeft(nativeForged) && nativeForged.left.code).toBe(
+      "recovery-evidence-unverified",
+    );
+    expect(nativeCredentials).toBe(2);
+    // Resolved data cannot inject capture policy or redirect migrations/origin.
+    const nativeFresh = Schema.decodeUnknownSync(
+      Schema.Record({ key: Schema.String, value: Schema.Unknown }),
+    )(
+      await Effect.runPromise(
+        decodeConfig(await readFile(builtConfig, "utf8")),
+      ),
+    );
+    for (const drift of [
+      {
+        observability: {
+          enabled: true,
+          logs: { enabled: true, invocation_logs: true },
+        },
+      },
+      {
+        observability: {
+          ...Schema.decodeUnknownSync(
+            Schema.Record({ key: Schema.String, value: Schema.Unknown }),
+          )(nativeFresh.observability),
+          unknownCapture: true,
+        },
+      },
+      { vars: { CANONICAL_ORIGIN: "https://foreign.example" } },
+      {
+        d1_databases: [
+          {
+            ...ownerNativeRaw.d1_databases[0],
+            migrations_dir: "/foreign/migrations",
+          },
+        ],
+      },
+    ]) {
+      await writeFile(
+        ownerNativePath,
+        JSON.stringify({ ...ownerNativeRaw, ...drift }),
+      );
+      const denied = await Effect.runPromise(nativeOwner(undefined, "update"));
+      expect(Either.isLeft(denied) && denied.left.code).toBe(
+        "native-config-policy-conflict",
+      );
+      expect(nativeCredentials).toBe(2);
+    }
+    await writeFile(ownerNativePath, JSON.stringify(ownerNativeRaw));
     let credentials = 0,
       selections = 0;
     const owner = (
@@ -997,6 +1185,17 @@ it("complete archived Worker retains data on exact newer native schema; real con
         "archive-config-mismatch",
       );
       expect(credentials).toBe(0);
+      const nativeDenied = await Effect.runPromise(
+        nativeOwner({
+          ...driftArchive,
+          originalArtifact: driftOriginal.artifact,
+          witness: genuineDriftWitness,
+        }),
+      );
+      expect(Either.isLeft(nativeDenied) && nativeDenied.left.code).toBe(
+        "archive-config-mismatch",
+      );
+      expect(nativeCredentials).toBe(2);
       await chmod(driftArchive.directory, 0o700);
     }
     // The same cross-check is repeated on an already admitted candidate.
@@ -1072,21 +1271,12 @@ it("complete archived Worker retains data on exact newer native schema; real con
           catch: () => failure("deployment", "local-recovery-outcome-unknown"),
         }),
     };
-    const coordinator = await Effect.runPromise(
-      makeControlCoordinator({
-        artifact: recoveredArtifact,
-        ownerId: "55555555-5555-5555-5555-555555555555",
-        executorRef: "local:archive:recovery",
-      }).pipe(Effect.provideService(ControlDatabase, controls.database)),
-    );
-    const recovered = await Effect.runPromise(
-      Effect.either(
-        release({ identity, sourceRevision, operation: "recover" }).pipe(
-          Effect.provideService(ReleasePorts, recoverPorts),
-          Effect.provideService(ReleaseCoordinator, coordinator),
-          Effect.provideService(ControlDatabase, controls.database),
-        ),
-      ),
+    const recovered = await execute(
+      recoverPorts,
+      "55555555-5555-5555-5555-555555555555",
+      "local:archive:recovery",
+      recoveredArtifact,
+      "recover",
     );
     expect(Either.isLeft(recovered) && recovered.left.stage).toBe("readiness");
     expect(businessMigrations).toBe(0);

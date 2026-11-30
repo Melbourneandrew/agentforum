@@ -305,3 +305,36 @@ it("native DATA preserves UUID, rejects explicit capture/canonical/migration dri
     await rm(state, { recursive: true, force: true });
   }
 });
+
+it("CLI cannot use a journal-free native scope as retained-journal authority", async () => {
+  let credentials = 0;
+  const native: NativeOwnerScope = {
+    repository: "/not-opened/source",
+    identity,
+    sourceRevision: "a".repeat(40),
+    executorRef: "trusted-parent:native-only",
+    operation: "update",
+    grants: ["d1:read", "d1:write", "worker:read", "worker:deploy"],
+  };
+  const result = await Effect.runPromise(
+    Effect.either(
+      ownerReleaseCommand([
+        "cli",
+        "--identity",
+        "/not-opened/native-config.json",
+      ]).pipe(
+        Effect.provideService(ParentExecution, {
+          authorize: () => Effect.succeed(native),
+          credential: Effect.suspend(() => {
+            credentials++;
+            return Effect.fail(failure("authorization", "must-not-open"));
+          }),
+        }),
+      ),
+    ),
+  );
+  expect(Either.isLeft(result) && result.left.code).toBe(
+    "parent-execution-scope-mismatch",
+  );
+  expect(credentials).toBe(0);
+});
