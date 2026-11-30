@@ -1,6 +1,7 @@
 // Executable ROOT-CWD local qualification, never a provider deploy entry.
 // Every Wrangler mutation is explicitly --local; credentials and inherited HOME
-// are excluded. The production/default flow remains blocked pending proven provider admission.
+// are excluded. Admission/ports here are LOCAL fixtures, not ParentExecution,
+// provider authorization or proof of the official button/Workers Builds launcher.
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { spawn, type ChildProcess } from "node:child_process";
@@ -364,7 +365,7 @@ const qualify = async () => {
           "--upstream-protocol",
           "https",
           "--var",
-          `CANONICAL_ORIGIN:${base}`,
+          `CANONICAL_ORIGIN:${identity.defaultOrigin}`,
           "--https-cert-path",
           certificate,
           "--https-key-path",
@@ -415,29 +416,31 @@ const qualify = async () => {
       operationRef,
       outcome: "succeeded",
     });
+    const readinessCalls: { path: string; method: string }[] = [];
+    const readinessHttp: typeof ReadinessHttp.Service = {
+      request: (request) =>
+        Effect.tryPromise({
+          try: () => {
+            const url = new URL(request.url);
+            assert.equal(url.origin, identity.defaultOrigin);
+            assert.equal(request.redirect, "manual");
+            readinessCalls.push({ path: url.pathname, method: request.method });
+            // Only the transport is local. The real Worker advertises the exact
+            // trusted fixture canonical; no origin/description check is relaxed.
+            return localFetch(
+              new Request(new URL(url.pathname + url.search, base), request),
+              { signal: AbortSignal.timeout(5000) },
+            );
+          },
+          catch: () => failure("readiness", "local-surface-unavailable"),
+        }),
+    };
     const localReadiness = (
       artifact: import("./release-model.js").Artifact,
       activation: import("./release-model.js").Activation,
     ) =>
       inspectReadiness(artifact, activation).pipe(
-        Effect.provideService(ReadinessHttp, {
-          request: (request) =>
-            Effect.tryPromise({
-              try: () =>
-                localFetch(
-                  new Request(
-                    new URL(
-                      new URL(request.url).pathname +
-                        new URL(request.url).search,
-                      base,
-                    ),
-                    request,
-                  ),
-                  { signal: AbortSignal.timeout(5000) },
-                ),
-              catch: () => failure("readiness", "local-surface-unavailable"),
-            }),
-        }),
+        Effect.provideService(ReadinessHttp, readinessHttp),
       );
     const ports: typeof ReleasePorts.Service = {
       build: () => Effect.succeed(prepared.artifact),
@@ -573,13 +576,28 @@ const qualify = async () => {
         ),
       );
       assert.ok(
-        Either.isLeft(result) && result.left.stage === "readiness",
-        "Actual local entry must stop at incomplete product readiness",
+        Either.isRight(result),
+        "Local built surfaces must pass readiness",
+      );
+      assert.equal(result.right.status, "ready");
+      assert.deepEqual(result.right.identity, identity);
+      assert.equal(result.right.sourceRevision, sourceRevision);
+      assert.equal(
+        result.right.artifactDigest,
+        prepared.artifact.artifactDigest,
+      );
+      assert.equal(
+        result.right.readiness.defaultOrigin,
+        identity.defaultOrigin,
+      );
+      assert.equal(
+        result.right.readiness.canonicalOrigin,
+        identity.defaultOrigin,
       );
       const row = await Effect.runPromise(readControl(controls.database));
       assert.ok(
         Option.isSome(row) && row.value.phase === "idle",
-        "Known-terminal readiness failure should durably close, not strand ownership",
+        "Successful local readiness must durably close, not strand ownership",
       );
     };
     await runEntry("native");
@@ -660,18 +678,11 @@ const qualify = async () => {
       }
     }
     step = "actual-wo30-discovery";
-    // Direct metadata-only qualification on our trusted local TLS origin. This
-    // never substitutes for the full probe's separate incomplete-website gate.
+    // Same trusted canonical and local transport as the complete surface probe.
+    // This remains metadata-only LOCAL qualification, never provider admission.
     await Effect.runPromise(
-      inspectDiscovery(base).pipe(
-        Effect.provideService(ReadinessHttp, {
-          request: (request) =>
-            Effect.tryPromise({
-              try: () =>
-                localFetch(request, { signal: AbortSignal.timeout(5000) }),
-              catch: () => failure("readiness", "local-discovery-unavailable"),
-            }),
-        }),
+      inspectDiscovery(identity.defaultOrigin).pipe(
+        Effect.provideService(ReadinessHttp, readinessHttp),
       ),
     );
     for (const path of [
@@ -689,53 +700,41 @@ const qualify = async () => {
         await readFile(resolve(`apps/forum/public${path}`), "utf8"),
       );
     }
-    step = "current-scaffold-readiness-rejection";
-    const notReady = await Effect.runPromise(
-      Effect.either(
-        inspectReadiness(
-          prepared.artifact,
-          {
-            sourceRevision: prepared.artifact.sourceRevision,
-            artifactDigest: prepared.artifact.artifactDigest,
-            version: "local-only-no-provider-version",
-          },
-          "/docs/openapi.json",
-        ).pipe(
-          Effect.provideService(ReadinessHttp, {
-            request: (request) =>
-              Effect.tryPromise({
-                try: () =>
-                  localFetch(
-                    new Request(
-                      new URL(
-                        new URL(request.url).pathname +
-                          new URL(request.url).search,
-                        base,
-                      ),
-                      request,
-                    ),
-                    { signal: AbortSignal.timeout(5000) },
-                  ),
-                catch: () => failure("readiness", "local-surface-unavailable"),
-              }),
-          }),
-        ),
-      ),
+    step = "complete-built-worker-local-readiness";
+    const probeStart = readinessCalls.length;
+    const readiness = await Effect.runPromise(
+      localReadiness(prepared.artifact, {
+        sourceRevision: prepared.artifact.sourceRevision,
+        artifactDigest: prepared.artifact.artifactDigest,
+        version: "local-only-no-provider-version",
+      }),
     );
-    if (Either.isLeft(notReady))
-      assert.ok(
-        [
-          "incomplete-observation-or-docs",
-          "required-surface-unavailable",
-        ].includes(notReady.left.code),
-      );
-    assert.ok(
-      Either.isLeft(notReady),
-      "Current unfinished product must not qualify as a complete installation",
+    assert.deepEqual(readiness, {
+      sourceRevision,
+      artifactDigest: prepared.artifact.artifactDigest,
+      defaultOrigin: identity.defaultOrigin,
+      canonicalOrigin: identity.defaultOrigin,
+      checks: {
+        website: true,
+        docs: true,
+        discovery: true,
+        contract: true,
+        apiReads: true,
+      },
+    });
+    assert.deepEqual(
+      readinessCalls
+        .slice(probeStart)
+        .filter((call) => call.path.startsWith("/v1/")),
+      [
+        { path: "/v1/search", method: "GET" },
+        { path: "/v1/search", method: "POST" },
+      ],
+      "Readiness must probe both read transports and never register or publish",
     );
     console.log(
       JSON.stringify({
-        status: "local-qualified-not-installation-ready",
+        status: "local-qualified-installed-surfaces",
         sourceRevision,
         artifactDigest: prepared.artifact.artifactDigest,
         builtConfig: "apps/forum/dist/server/wrangler.json",
@@ -750,7 +749,9 @@ const qualify = async () => {
         provider: "not-run",
         serialization: "actual-local-d1-native-cli-owned",
         rootEntries: "actual-native-cli-dispatchers-local-transport",
-        readiness: "failed-as-required-for-current-scaffold",
+        readiness: "passed-actual-built-worker-local-only",
+        defaultOrigin: readiness.defaultOrigin,
+        canonicalOrigin: readiness.canonicalOrigin,
       }),
     );
   } finally {
