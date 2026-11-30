@@ -138,7 +138,7 @@ export const readNativeInput = (
         try {
           if (!fstatSync(descriptor).isFile() || realpathSync(path) !== path)
             throw new Error("unsafe native input");
-          return readFileSync(descriptor, "utf8");
+          return readFileSync(descriptor);
         } finally {
           closeSync(descriptor);
         }
@@ -146,7 +146,11 @@ export const readNativeInput = (
       catch: () =>
         failure("configuration", "native-input-unreadable-or-unsafe"),
     });
-    const text = yield* read;
+    const bytes = yield* read;
+    const text = yield* Effect.try({
+      try: () => new TextDecoder("utf-8", { fatal: true }).decode(bytes),
+      catch: () => failure("configuration", "native-config-invalid"),
+    });
     const raw = yield* decodeConfig(text).pipe(
       Effect.flatMap(
         Schema.decodeUnknown(
@@ -187,7 +191,7 @@ export const readNativeInput = (
       identity,
       verify: read.pipe(
         Effect.flatMap((current) =>
-          current === text
+          current.equals(bytes)
             ? Effect.void
             : Effect.fail(failure("configuration", "native-input-changed")),
         ),

@@ -338,3 +338,37 @@ it("CLI cannot use a journal-free native scope as retained-journal authority", a
   );
   expect(credentials).toBe(0);
 });
+
+it("retains literal native bytes rather than UTF-8 replacement equivalence", async () => {
+  const state = await mkdtemp(join(tmpdir(), "wo34-native-utf8-"));
+  try {
+    const path = join(state, "resolved.json");
+    const raw = JSON.stringify({
+      ...resolved(join(state, "migrations")),
+      unused: "\ufffd",
+    });
+    await writeFile(path, raw);
+    const admitted = await Effect.runPromise(readNativeInput(path, identity));
+    // These bytes decode to the SAME replacement text in Node's forgiving
+    // decoder, but are not valid UTF-8 and are not the admitted file bytes.
+    const invalid = Buffer.concat([
+      Buffer.from(raw.slice(0, raw.indexOf("\ufffd"))),
+      Buffer.from([0xff]),
+      Buffer.from(raw.slice(raw.indexOf("\ufffd") + 1)),
+    ]);
+    expect(invalid.toString("utf8")).toBe(raw);
+    await writeFile(path, invalid);
+    const changed = await Effect.runPromise(Effect.either(admitted.verify));
+    expect(Either.isLeft(changed) && changed.left.code).toBe(
+      "native-input-changed",
+    );
+    const rejected = await Effect.runPromise(
+      Effect.either(readNativeInput(path, identity)),
+    );
+    expect(Either.isLeft(rejected) && rejected.left.code).toBe(
+      "native-config-invalid",
+    );
+  } finally {
+    await rm(state, { recursive: true, force: true });
+  }
+});
