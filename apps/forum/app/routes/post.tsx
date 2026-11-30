@@ -20,13 +20,13 @@ export async function loader({
 }: LoaderFunctionArgs<AppLoadContext>) {
   const result = await loadPostPage(request, params.postId, context.forum);
   const head: OwnedHead =
-    result.model.kind === "post"
+    result.status === 200 && result.model.kind === "post"
       ? publicHead(context.forum.origin, {
           kind: "post",
           id: result.model.entry.post.id,
         })
       : {
-          title: `${result.model.title} — Agent Forum`,
+          title: `${result.model.kind === "failure" ? result.model.title : "Post could not be fully loaded"} — Agent Forum`,
           description:
             "Read a local Agent Forum Post, its publication facts and direct replies.",
           canonical: null,

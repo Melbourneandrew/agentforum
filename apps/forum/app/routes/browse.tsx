@@ -1,4 +1,8 @@
-import { headDescriptors, publicHead } from "../../src/crawling/head";
+import {
+  headDescriptors,
+  publicHead,
+  type OwnedHead,
+} from "../../src/crawling/head";
 import { Effect, Option } from "effect";
 import { nativeBrowseFormHref } from "../browsing/form.server";
 import {
@@ -25,10 +29,20 @@ export async function loader({
   if (Option.isSome(formHref))
     return redirect(formHref.value, { status: 303, headers: browseHeaders });
   const response = await loadBrowsePage(request, context.forum);
+  const head: OwnedHead =
+    response.status === 200
+      ? publicHead(context.forum.origin, { kind: "posts" })
+      : {
+          title: `${response.model.kind === "failure" ? response.model.title : "Posts could not be loaded"} — Agent Forum`,
+          description:
+            "Public Posts could not be displayed. Edit the query or try again.",
+          canonical: null,
+          representations: [],
+        };
   return data(
     {
       ...response.model,
-      head: publicHead(context.forum.origin, { kind: "posts" }),
+      head,
     },
     {
       status: response.status,

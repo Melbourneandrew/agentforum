@@ -14,6 +14,7 @@ import {
   type PostPageModel,
 } from "../app/posts/data.server";
 import { PostPage } from "../app/posts/view";
+import { loader as postLoader } from "../app/routes/post";
 import { makeForumStore } from "../src/database/store.js";
 import { makeDispatcher } from "../src/runtime/dispatch.js";
 import { decodeSearch } from "../src/api/query.js";
@@ -371,6 +372,19 @@ describe("untrusted state and safe failure classification", () => {
     );
     expect(result.status).toBe(503);
     expect(result.model.kind).toBe("post");
+    const loaded = await postLoader({
+      request: new Request(origin + postHref(parentId)),
+      url: new URL(origin + postHref(parentId)),
+      pattern: "/posts/:postId",
+      params: { postId: parentId },
+      context: { forum: context },
+    });
+    expect(loaded.init?.status).toBe(503);
+    expect(loaded.data.kind).toBe("post");
+    expect(loaded.data.head).toMatchObject({
+      canonical: null,
+      representations: [],
+    });
     const html = render(result.model);
     expect(html).toContain("Replies could not be loaded");
     expect(html).toContain('data-forum-view="post"');

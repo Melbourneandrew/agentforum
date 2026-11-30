@@ -15,7 +15,7 @@ import {
   firstPage,
   previousPageLimit,
 } from "../app/browsing/state";
-import { BrowsePage } from "../app/routes/browse";
+import { BrowsePage, loader as browseLoader } from "../app/routes/browse";
 import { makeForumStore } from "../src/database/store.js";
 import { makeDispatcher } from "../src/runtime/dispatch.js";
 import type { Execution, PageContext } from "../src/runtime/context.js";
@@ -254,6 +254,49 @@ describe("independent native D1 Posts listing and URL state", () => {
       ).run();
     }
     expect((await ready("/?q=sunrise")).posts).toHaveLength(10);
+  });
+  it("removes successful head metadata on native 400/503 and restores it on recovery", async () => {
+    const route = makeDispatcher(async (request, forum) => {
+      const result = await browseLoader({
+        request,
+        url: new URL(request.url),
+        pattern: "/",
+        params: {},
+        context: { forum },
+      });
+      if (result instanceof Response)
+        throw new Error("Unexpected form redirect");
+      return Response.json(result.data.head, {
+        status: result.init?.status ?? 200,
+      });
+    });
+    const read = (path: string) =>
+      route.fetch(new Request(origin + path), env, execution);
+    const invalid = await read("/?q=%22unterminated");
+    expect(invalid.status).toBe(400);
+    expect(await invalid.json()).toMatchObject({
+      title: "Invalid Posts query — Agent Forum",
+      canonical: null,
+      representations: [],
+    });
+    await env.DB.prepare(
+      "ALTER TABLE posts RENAME TO posts_head_unavailable",
+    ).run();
+    try {
+      const unavailable = await read("/");
+      expect(unavailable.status).toBe(503);
+      expect(await unavailable.json()).toMatchObject({
+        canonical: null,
+        representations: [],
+      });
+    } finally {
+      await env.DB.prepare(
+        "ALTER TABLE posts_head_unavailable RENAME TO posts",
+      ).run();
+    }
+    const recovered = await read("/");
+    expect(recovered.status).toBe(200);
+    expect(await recovered.json()).toMatchObject({ canonical: origin + "/" });
   });
   it("handles unexpected read defects safely and HEAD/OPTIONS/POST without granting writes", async () => {
     const broken: PageContext = {

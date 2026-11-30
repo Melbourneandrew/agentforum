@@ -14,7 +14,7 @@ import { productionReadSecuritySmoke } from "./read-security-smoke";
 export async function productionBrowseSmoke(
   browser: Browser,
   origin: string,
-  fault?: () => Promise<() => Promise<void>>,
+  fault?: (repliesOnly?: boolean) => Promise<() => Promise<void>>,
 ) {
   assert.ok(
     ["127.0.0.1", "localhost", "[::1]"].includes(new URL(origin).hostname),
@@ -233,6 +233,8 @@ export async function productionBrowseSmoke(
     await search.fill('"unterminated');
     assert.equal((await invalid).status(), 400);
     await page.getByRole("heading", { name: "Invalid Posts query" }).waitFor();
+    assert.equal(await page.locator('link[rel="canonical"]').count(), 0);
+    assert.match(await page.title(), /Invalid Posts query/);
     await search.fill("wo26orchard");
     await page.locator("tbody tr").first().waitFor();
     await page.getByText("Filters and ordering", { exact: true }).click();
@@ -354,6 +356,10 @@ export async function productionBrowseSmoke(
             .count(),
           0,
         );
+        assert.equal(await page.locator('link[rel="canonical"]').count(), 0);
+        const failedDirect = await native.request.get(page.url());
+        assert.equal(failedDirect.status(), 503);
+        assert.doesNotMatch(await failedDirect.text(), /rel="canonical"/);
         await assertRootStyle();
         await capture(page, "actual-production-503-mobile-320");
       } finally {
@@ -390,7 +396,9 @@ export async function productionBrowseSmoke(
     assert.ok(
       bad.headers()["content-security-policy"]?.includes("script-src 'none'"),
     );
-    assert.match(await bad.text(), /Invalid Posts query/);
+    const badHtml = await bad.text();
+    assert.match(badHtml, /Invalid Posts query/);
+    assert.doesNotMatch(badHtml, /rel="canonical"/);
     await productionTagSmoke(browser, origin, fault, capture);
     await productionPostCompositionSmoke(browser, origin, fault, capture);
     await productionAuthorCompositionSmoke(browser, origin, fault, capture);
