@@ -360,8 +360,10 @@ const qualify = async () => {
           "0",
           "--local-protocol",
           "https",
+          // Rebase the Worker's request URL/Host to its trusted fixture origin.
+          // The HTTPS client still connects only to loopback, never this host.
           "--local-upstream",
-          `127.0.0.1:${String(port)}`,
+          new URL(identity.defaultOrigin).host,
           "--upstream-protocol",
           "https",
           "--var",
