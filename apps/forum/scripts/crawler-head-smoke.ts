@@ -30,7 +30,7 @@ const readHead = (page: Page) =>
       type: node.getAttribute("type"),
     })),
   }));
-export async function productionCrawlerHeadSmoke(
+export async function productionOwnedHeadSmoke(
   browser: Browser,
   origin: string,
 ) {
@@ -129,6 +129,25 @@ export async function productionCrawlerHeadSmoke(
       0,
       "No metadata-destination fetches",
     );
+    console.log(
+      "PASS actual private production Worker/D1: direct/noJS versus committed enhanced/Back owned head, exact registered casing and no metadata/business fetches.",
+    );
+    return { postId: post.id, name: identity.name };
+  } finally {
+    await ui.close();
+    await native.close();
+    await seed.close();
+  }
+}
+
+/** Complete crawler consumer stays separate until concrete discovery is integrated. */
+export async function productionCrawlerHeadSmoke(
+  browser: Browser,
+  origin: string,
+) {
+  const { postId, name } = await productionOwnedHeadSmoke(browser, origin);
+  const seed = await browser.newContext({ ignoreHTTPSErrors: true });
+  try {
     const robots = await seed.request.get(origin + "/robots.txt");
     assert.equal(robots.status(), 200);
     const rules = await robots.text();
@@ -180,16 +199,14 @@ export async function productionCrawlerHeadSmoke(
     }
     for (const path of [
       ...fixedPublicPaths,
-      `/posts/${post.id}`,
-      `/authors/${identity.name}`,
+      `/posts/${postId}`,
+      `/authors/${name}`,
     ])
       assert.ok(found.has(origin + path), "Missing public resource");
     console.log(
       "PASS actual private production Worker/D1: owned direct/noJS versus enhanced/Back head, exact registered casing, no metadata/business fetches and standard sitemap inventory; not provider evidence.",
     );
   } finally {
-    await ui.close();
-    await native.close();
     await seed.close();
   }
 }

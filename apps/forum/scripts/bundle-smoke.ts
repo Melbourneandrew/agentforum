@@ -1,3 +1,4 @@
+import { productionOwnedHeadSmoke } from "./crawler-head-smoke";
 import { readClient } from "../app/browsing/client-manifest";
 import { productionBrowseSmoke } from "./browse-smoke";
 import assert from "node:assert/strict";
@@ -521,6 +522,7 @@ try {
       /not a complete installation/,
     );
     await context.close();
+    await productionOwnedHeadSmoke(browser, origin);
     await productionBrowseSmoke(browser, origin, () => {
       const ddl = (command: string) => {
         execFileSync(
