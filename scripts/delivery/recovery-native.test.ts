@@ -924,12 +924,106 @@ it("complete archived Worker retains data on exact newer native schema; real con
       "parent-source-context-mismatch",
     );
     expect(credentials).toBe(0);
+    // Reviewer541 regression: mint GENUINE witnesses for separately captured,
+    // individually valid complete A archives with identical application bytes
+    // but unsafe capture or unknown configuration drift. These are not fake
+    // witness/manifest-tamper cases; admission must join fresh + archive targets.
+    const freshConfigBytes = await readFile(builtConfig, "utf8");
+    const freshRaw = Schema.decodeUnknownSync(
+      Schema.Record({ key: Schema.String, value: Schema.Unknown }),
+    )(await Effect.runPromise(decodeConfig(freshConfigBytes)));
+    for (const [label, drift] of [
+      [
+        "capture",
+        {
+          observability: {
+            enabled: true,
+            logs: { enabled: true, invocation_logs: true },
+          },
+        },
+      ],
+      ["unknown", { futureDeliverySetting: { preserveThisUnknown: true } }],
+    ] as const) {
+      const changedRaw = { ...freshRaw, ...drift };
+      await writeFile(builtConfig, JSON.stringify(changedRaw));
+      const driftOriginal = await Effect.runPromise(
+        prepareTarget({
+          raw: changedRaw,
+          builtConfig,
+          output: join(state, `${label}-original.json`),
+          identity,
+          sourceRevision,
+          authorizeTarget: true,
+        }),
+      );
+      const driftArchive = await Effect.runPromise(
+        captureArchive({
+          repository: root,
+          prepared: driftOriginal,
+          directory: join(state, `${label}-archive`),
+        }),
+      );
+      const driftPrepared = await Effect.runPromise(
+        materializeArchive({
+          archive: driftArchive,
+          output: join(state, `${label}-target.json`),
+          approvedApplicationSource: sourceRevision,
+        }),
+      );
+      await writeFile(
+        driftPrepared.artifact.configPath,
+        JSON.stringify(driftPrepared.target),
+        { mode: 0o600 },
+      );
+      await writeFile(builtConfig, freshConfigBytes);
+      const genuineDriftWitness = await Effect.runPromise(
+        qualifyLocalRecovery({
+          archive: driftArchive,
+          artifact: driftPrepared.artifact,
+          applicationRepository: root,
+          toolingRepository: tooling,
+          state,
+          migrationSources: newerSources,
+        }),
+      );
+      const rejected = await Effect.runPromise(
+        owner({
+          ...driftArchive,
+          originalArtifact: driftOriginal.artifact,
+          witness: genuineDriftWitness,
+        }),
+      );
+      expect(Either.isLeft(rejected) && rejected.left.code).toBe(
+        "archive-config-mismatch",
+      );
+      expect(credentials).toBe(0);
+      await chmod(driftArchive.directory, 0o700);
+    }
+    // The same cross-check is repeated on an already admitted candidate.
+    for (const drift of [
+      {
+        observability: {
+          enabled: true,
+          logs: { enabled: true, invocation_logs: true },
+        },
+      },
+      { futureDeliverySetting: { changed: true } },
+    ]) {
+      await writeFile(builtConfig, JSON.stringify({ ...freshRaw, ...drift }));
+      const repeated = await Effect.runPromise(Effect.either(recovery.verify));
+      expect(Either.isLeft(repeated) && repeated.left.code).toBe(
+        "archive-config-mismatch",
+      );
+    }
+    await writeFile(builtConfig, freshConfigBytes);
+    expect(recovery.prepared.target.main).not.toBe(original.target.main);
+    await Effect.runPromise(recovery.verify); // location-only materialization PASS
     const admittedOwner = await Effect.runPromise(owner(selection));
     expect(Either.isLeft(admittedOwner) && admittedOwner.left.code).toBe(
       "test-stop-before-provider-construction",
     );
     expect(credentials).toBe(1);
-    expect(selections).toBe(3);
+    expect(selections).toBe(5);
     const configBytes = await readFile(recovery.prepared.artifact.configPath);
     await writeFile(
       recovery.prepared.artifact.configPath,

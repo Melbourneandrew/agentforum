@@ -13,7 +13,8 @@ import {
   rename,
   rm,
 } from "node:fs/promises";
-import { dirname, join, resolve } from "node:path";
+import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
+import { isDeepStrictEqual } from "node:util";
 import { Effect, Schema } from "effect";
 import { failure } from "./model.js";
 import { Artifact, Digest } from "./release-model.js";
@@ -366,10 +367,51 @@ export const verifyMaterializedArchive = (
         failure("build", "archive-materialization-mismatch"),
       );
   });
-// Recovery-only admission: ensure the fresh supported A build corresponds to the
-// archived application bytes (including immutable metadata). Generated Wrangler
-// config contains location-dependent paths and is checked separately by the
-// existing target materializer/approved Scope. Ordinary verification is unchanged.
+// Normalize ONLY the supported prepared target's documented relocation fields:
+// main, assets.directory, d1_databases[*].migrations_dir are relative to the
+// bundle repository. Wrangler configPath/userConfigPath identify source config
+// files and remain relative to the ORIGINAL source repository in an archive.
+// Preserve presence, all siblings/unknowns, array order and the entire capture
+// object. In particular, never replace arbitrary root prefixes in unknown fields.
+const comparableTarget = (
+  target: Prepared["target"],
+  bundle: string,
+  source: string,
+) => {
+  const fields: Readonly<Record<string, unknown>> = target;
+  const path = (value: unknown, root: string) => {
+    if (typeof value !== "string") return value;
+    const logical = relative(root, resolve(root, value));
+    if (
+      isAbsolute(logical) ||
+      logical === ".." ||
+      logical.startsWith(`..${sep}`)
+    )
+      throw new Error("unconfined config path");
+    return logical;
+  };
+  return {
+    ...target,
+    ...(Object.hasOwn(target, "configPath")
+      ? { configPath: path(fields.configPath, source) }
+      : {}),
+    ...(Object.hasOwn(target, "userConfigPath")
+      ? { userConfigPath: path(fields.userConfigPath, source) }
+      : {}),
+    main: path(target.main, bundle),
+    assets: {
+      ...target.assets,
+      directory: path(target.assets.directory, bundle),
+    },
+    d1_databases: target.d1_databases.map((db) => ({
+      ...db,
+      migrations_dir: path(db.migrations_dir, bundle),
+    })),
+  };
+};
+// Recovery-only admission joins the two otherwise independent valid artifacts.
+// Full prepared config equality is separate from byte verification and from the
+// distinct original/rebased deployment digests. Ordinary verification unchanged.
 export const verifyArchiveBuild = (
   archive: CompleteArchive,
   repository: string,
@@ -383,6 +425,45 @@ export const verifyArchiveBuild = (
       archive.contentDigest,
       artifact,
     );
+    const config = join(repository, built);
+    const raw = yield* io(() => regular(config)).pipe(
+      Effect.flatMap((bytes) => decodeConfig(bytes.toString("utf8"))),
+    );
+    const fresh = yield* prepareTarget({
+      raw,
+      builtConfig: config,
+      output: join(
+        dirname(archive.directory),
+        `fresh-config-check-${randomUUID()}.json`,
+      ),
+      identity: artifact.identity,
+      sourceRevision: artifact.sourceRevision,
+      canonicalOrigin:
+        artifact.canonicalOrigin ?? artifact.identity.defaultOrigin,
+      authorizeTarget: true,
+    });
+    const archived = yield* materializeArchive({
+      archive,
+      output: join(
+        dirname(archive.directory),
+        `archived-config-check-${randomUUID()}.json`,
+      ),
+      approvedApplicationSource: artifact.sourceRevision,
+    });
+    const same = yield* Effect.try({
+      try: () =>
+        isDeepStrictEqual(
+          comparableTarget(fresh.target, repository, repository),
+          comparableTarget(
+            archived.target,
+            archive.directory,
+            manifest.repository,
+          ),
+        ),
+      catch: () => failure("build", "archive-config-mismatch"),
+    });
+    if (!same)
+      return yield* Effect.fail(failure("build", "archive-config-mismatch"));
     yield* io(async () => {
       if (
         JSON.stringify(await list(repository)) !==
@@ -390,7 +471,7 @@ export const verifyArchiveBuild = (
       )
         throw new Error("fresh inventory mismatch");
       for (const file of manifest.files) {
-        if (file.path === built) continue;
+        if (file.path === built) continue; // Config compared IN FULL above.
         const bytes = await regular(join(repository, file.path));
         if (bytes.length !== file.size || hash(bytes) !== file.digest)
           throw new Error("fresh application mismatch");

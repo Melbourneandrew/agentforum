@@ -2,6 +2,7 @@
 import { execFile } from "node:child_process";
 import {
   chmod,
+  cp,
   mkdir,
   mkdtemp,
   readFile,
@@ -21,6 +22,7 @@ import {
   materializeArchive,
   openArchive,
   verifyArchive,
+  verifyArchiveBuild,
   verifyMaterializedArchive,
 } from "./release-archive.js";
 const exec = promisify(execFile);
@@ -84,6 +86,8 @@ const fixture = async () => {
     defaultOrigin: "https://archive-forum.fixture.workers.dev",
   });
   const raw = {
+    configPath: join(repository, "wrangler.jsonc"),
+    userConfigPath: join(repository, "wrangler.jsonc"),
     name: "unbound",
     main: "index.js",
     compatibility_date: "2026-11-02",
@@ -132,6 +136,8 @@ const fixture = async () => {
     client,
     migrations,
     prepared,
+    raw,
+    builtConfig,
     directory,
     capture: () => captureArchive({ repository, prepared, directory }),
   };
@@ -282,3 +288,126 @@ it.each(["dirty", "symlink", "existing", "mismatched"])(
     ).toBe(true);
   },
 );
+
+// Separately captured archive is intrinsically valid, but cannot change the
+// fresh approved target's capture/unknown fields simply by retaining A bytes.
+it.each([
+  {
+    name: "capture enabled",
+    change: {
+      observability: {
+        enabled: true,
+        logs: { enabled: true, invocation_logs: true },
+      },
+    },
+  },
+  {
+    name: "nested invocation capture",
+    change: {
+      observability: {
+        enabled: false,
+        logs: { enabled: false, invocation_logs: true },
+      },
+    },
+  },
+  {
+    name: "unknown capture field",
+    change: {
+      observability: {
+        enabled: false,
+        logs: { enabled: false },
+        futureCapture: { active: true },
+      },
+    },
+  },
+  { name: "unknown target field", change: { future: { preserved: false } } },
+  { name: "compatibility date", change: { compatibility_date: "2026-11-03" } },
+  {
+    name: "unknown path-like field",
+    change: { future: { preserved: true, location: "/other/unknown" } },
+  },
+])(
+  "rejects $name drift between individually valid complete configs",
+  async ({ change }) => {
+    const f = await fixture();
+    const changed = { ...f.raw, ...change };
+    await writeFile(f.builtConfig, JSON.stringify(changed));
+    const prepared = await Effect.runPromise(
+      prepareTarget({
+        raw: changed,
+        builtConfig: f.builtConfig,
+        output: join(f.state, "changed.json"),
+        identity: f.prepared.artifact.identity,
+        sourceRevision: f.prepared.artifact.sourceRevision,
+        authorizeTarget: true,
+      }),
+    );
+    const archive = await Effect.runPromise(
+      captureArchive({
+        repository: f.repository,
+        prepared,
+        directory: f.directory,
+      }),
+    );
+    await Effect.runPromise(verifyArchive(archive));
+    await writeFile(f.builtConfig, JSON.stringify(f.raw));
+    const result = await Effect.runPromise(
+      Effect.either(verifyArchiveBuild(archive, f.repository)),
+    );
+    expect(Either.isLeft(result) && result.left.code).toBe(
+      "archive-config-mismatch",
+    );
+  },
+);
+it("accepts only documented location rebasing, preserving unknowns, presence and full capture OFF", async () => {
+  const f = await fixture();
+  const archive = await Effect.runPromise(f.capture());
+  const relocated = join(f.state, "relocated-A");
+  await cp(f.repository, relocated, { recursive: true });
+  const relocatedConfig = join(
+    relocated,
+    "apps/forum/dist/server/wrangler.json",
+  );
+  const pathsOnly = {
+    ...f.raw,
+    configPath: join(relocated, "wrangler.jsonc"),
+    userConfigPath: join(relocated, "wrangler.jsonc"),
+    main: join(relocated, "apps/forum/dist/server/index.js"),
+    assets: {
+      ...f.raw.assets,
+      directory: join(relocated, "apps/forum/dist/client"),
+    },
+    d1_databases: f.raw.d1_databases.map((db) => ({
+      ...db,
+      migrations_dir: join(relocated, "apps/forum/migrations"),
+    })),
+  };
+  await writeFile(relocatedConfig, JSON.stringify(pathsOnly));
+  await Effect.runPromise(verifyArchiveBuild(archive, relocated));
+  // Even an unknown path-looking value is compared verbatim, not root-rewritten.
+  await writeFile(
+    relocatedConfig,
+    JSON.stringify({
+      ...pathsOnly,
+      future: { preserved: true, path: join(relocated, "unknown") },
+    }),
+  );
+  expect(
+    Either.isLeft(
+      await Effect.runPromise(
+        Effect.either(verifyArchiveBuild(archive, relocated)),
+      ),
+    ),
+  ).toBe(true);
+  await writeFile(
+    relocatedConfig,
+    JSON.stringify({ ...pathsOnly, userConfigPath: null }),
+  );
+  expect(
+    Either.isLeft(
+      await Effect.runPromise(
+        Effect.either(verifyArchiveBuild(archive, relocated)),
+      ),
+    ),
+  ).toBe(true);
+});

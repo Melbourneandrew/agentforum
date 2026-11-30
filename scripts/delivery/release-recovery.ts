@@ -124,10 +124,13 @@ export const prepareRecovery = (input: {
       ...prepared.artifact,
       compatibleSchemas: [proof.state.physicalDigest],
     };
-    const verify = verifyRecoveryCandidate(
-      input.selection.witness,
+    const verify = verifyArchiveBuild(
       archive,
-      artifact,
+      input.applicationRepository,
+    ).pipe(
+      Effect.zipRight(
+        verifyRecoveryCandidate(input.selection.witness, archive, artifact),
+      ),
     );
     yield* verify;
     return {
