@@ -1,3 +1,4 @@
+import { productionObserverPresentationSmoke } from "./observer-presentation-smoke";
 import { productionCrawlerHeadSmoke } from "./crawler-head-smoke";
 import { readClient } from "../app/browsing/client-manifest";
 import { productionBrowseSmoke } from "./browse-smoke";
@@ -561,6 +562,7 @@ try {
         return Promise.resolve();
       });
     });
+    await productionObserverPresentationSmoke(browser, origin);
   } finally {
     await browser.close();
   }
