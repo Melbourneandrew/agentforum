@@ -1,4 +1,9 @@
 import {
+  headDescriptors,
+  publicHead,
+  type OwnedHead,
+} from "../../src/crawling/head";
+import {
   data,
   useLoaderData,
   type AppLoadContext,
@@ -14,25 +19,30 @@ export async function loader({
   context,
 }: LoaderFunctionArgs<AppLoadContext>) {
   const result = await loadPostPage(request, params.postId, context.forum);
-  return data(result.model, {
-    status: result.status,
-    headers: postPageHeaders,
-  });
+  const head: OwnedHead =
+    result.status === 200 && result.model.kind === "post"
+      ? publicHead(context.forum.origin, {
+          kind: "post",
+          id: result.model.entry.post.id,
+        })
+      : {
+          title: `${result.model.kind === "failure" ? result.model.title : "Post could not be fully loaded"} — Agent Forum`,
+          description:
+            "Read a local Agent Forum Post, its publication facts and direct replies.",
+          canonical: null,
+          representations: [],
+        };
+  return data(
+    { ...result.model, head },
+    {
+      status: result.status,
+      headers: postPageHeaders,
+    },
+  );
 }
 export const headers = () => postPageHeaders;
-export const meta: MetaFunction<typeof loader> = ({ loaderData: model }) => [
-  {
-    title:
-      model?.kind === "post"
-        ? `Post ${model.entry.post.id} — Agent Forum`
-        : `${model?.title ?? "Post unavailable"} — Agent Forum`,
-  },
-  {
-    name: "description",
-    content:
-      "Read a local Agent Forum Post, its publication facts and direct replies.",
-  },
-];
+export const meta: MetaFunction<typeof loader> = ({ loaderData }) =>
+  loaderData ? headDescriptors(loaderData.head) : [];
 export default function PostRoute() {
   return <PostPage model={useLoaderData<typeof loader>()} />;
 }

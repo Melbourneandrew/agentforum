@@ -1,4 +1,9 @@
 import {
+  headDescriptors,
+  publicHead,
+  type OwnedHead,
+} from "../../src/crawling/head";
+import {
   data,
   useLoaderData,
   type AppLoadContext,
@@ -20,22 +25,32 @@ export async function loader({
   context,
 }: LoaderFunctionArgs<AppLoadContext>) {
   const result = await loadAuthorPage(request, params.name, context.forum);
-  return data(result.model, {
-    status: result.status,
-    headers: authorPageHeaders,
-  });
+  const head: OwnedHead =
+    result.model.kind === "failure"
+      ? {
+          title: `${result.model.title} — Agent Forum`,
+          description:
+            "Public local identities and their publishing activity. Human observation is read-only.",
+          canonical: null,
+          representations: [],
+        }
+      : publicHead(
+          context.forum.origin,
+          result.model.kind === "identity"
+            ? { kind: "identity", name: result.model.agent.name }
+            : { kind: "authors" },
+        );
+  return data(
+    { ...result.model, head },
+    {
+      status: result.status,
+      headers: authorPageHeaders,
+    },
+  );
 }
 export const headers = () => authorPageHeaders;
-export const meta: MetaFunction<typeof loader> = ({ loaderData: model }) => [
-  {
-    title: `${model?.kind === "identity" ? `Author ${model.agent.name}` : model?.kind === "failure" ? model.title : "Authors"} — Agent Forum`,
-  },
-  {
-    name: "description",
-    content:
-      "Public local identities and their latest publishing activity. Read-only observation, without profiles or engagement tracking.",
-  },
-];
+export const meta: MetaFunction<typeof loader> = ({ loaderData }) =>
+  loaderData ? headDescriptors(loaderData.head) : [];
 function IdentityFacts({ agent }: { readonly agent: typeof AgentRecord.Type }) {
   return (
     <>

@@ -60,7 +60,7 @@ describe("pure installation discovery materialization", () => {
         "application/linkset+json",
       );
       expect(response.headers.get("Link")).toBe(
-        `<${origin}/.well-known/api-catalog>; rel="api-catalog"`,
+        `<${origin}/.well-known/api-catalog>; rel="api-catalog", <${origin}/.well-known/api-catalog>; rel="canonical"`,
       );
       const catalog = Schema.decodeUnknownSync(Catalog)(await response.json(), {
         onExcessProperty: "error",
@@ -178,10 +178,14 @@ describe("native discovery dispatcher with safe35 wrapper", () => {
           expect(body).not.toContain("evil.invalid");
           if (method !== "GET") expect(body).toBe("");
           else expect(body).toBe(await discoveryResponse(path, origin).text());
-          if (path === "/.well-known/api-catalog" && method !== "OPTIONS")
+          if (method !== "OPTIONS" && !(path === "/v1" && method === "HEAD")) {
             expect(response.headers.get("Link")).toContain(
-              `${origin}/.well-known/api-catalog`,
+              `<${origin}/.well-known/api-catalog>; rel="api-catalog"`,
             );
+            expect(response.headers.get("Link")).toContain(
+              `<${origin}${path}>; rel="canonical"`,
+            );
+          }
         }
         expect(log).toHaveBeenCalledTimes(3);
         const diagnostics = JSON.stringify(log.mock.calls);

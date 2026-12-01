@@ -29,13 +29,18 @@ import {
   hashControl,
   sameIdentity,
 } from "./release-control.js";
-import { ownerEntryAuthorization } from "./owner-handoff.js";
+import {
+  ownerEntryAuthorization,
+  readNativeInput,
+  verifyRetainedIdentity,
+} from "./owner-handoff.js";
 import { cloudflare } from "./provider.js";
 import { remoteProvider } from "./remote-provider.js";
 import { decodeConfig, prepareTarget } from "./release-config.js";
 import { authorizeZoneTarget, ZoneGrant } from "./zone-authority.js";
 import { physicalStates } from "./remote-state.js";
 import { remotePorts } from "./remote-release.js";
+import { prepareRecovery, type RecoverySelection } from "./release-recovery.js";
 import {
   entryCommand,
   EntryAdapters,
@@ -44,7 +49,7 @@ import {
 } from "./release-entry-command.js";
 const Scope = Schema.Struct({
   repository: Schema.NonEmptyString,
-  journalPath: Schema.NonEmptyString,
+  journalPath: Schema.optional(Schema.NonEmptyString),
   identity: Identity,
   sourceRevision: Revision,
   diagnosticEnvironment: Schema.optional(DiagnosticEnvironment),
@@ -56,7 +61,11 @@ const Scope = Schema.Struct({
     Schema.Literal("d1:read", "d1:write", "worker:read", "worker:deploy"),
   ),
 });
-export type OwnerScope = typeof Scope.Type;
+// Preserve the existing CLI ABI: only native scopes may omit journalPath.
+export type OwnerScope = typeof Scope.Type & { readonly journalPath: string };
+export type NativeOwnerScope = Omit<typeof Scope.Type, "journalPath"> & {
+  readonly journalPath?: never;
+};
 export class ParentExecution extends Context.Tag("delivery/ParentExecution")<
   ParentExecution,
   {
@@ -64,8 +73,11 @@ export class ParentExecution extends Context.Tag("delivery/ParentExecution")<
     // A successful provider GET or token permissions never supplies these grants.
     readonly authorize: (
       input: EntryInput,
-    ) => Effect.Effect<OwnerScope, DeliveryError>;
+    ) => Effect.Effect<OwnerScope | NativeOwnerScope, DeliveryError>;
     readonly credential: Effect.Effect<string, DeliveryError>;
+    // Selection/evidence DATA, accessed only after existing Scope/journal/source
+    // admission and fresh private IPC build. Never supplies authority or grants.
+    readonly recovery?: Effect.Effect<RecoverySelection, DeliveryError>;
   }
 >() {}
 export const deniedParentExecution: typeof ParentExecution.Service = {
@@ -113,7 +125,7 @@ const io = <A>(use: () => Promise<A>) =>
     catch: () => failure("build", "owner-artifact-io-failed"),
   });
 
-// Programmatic CLI admission for the authorized parent (same entryCommand and
+// Programmatic CLI/native admission for the authorized parent (same entryCommand and
 // lifecycle, not a second deployment owner). Standalone CLI receives the denied
 // service. Parent invokes this in its own executor with its supported authority
 // service and a lazy credential effect; children cannot mint a CLI JSON grant.
@@ -139,13 +151,21 @@ export const ownerReleaseCommand = (args: readonly string[]) =>
           WRANGLER_LOG_PATH: join(state, "wrangler.log"),
           WRANGLER_RESOURCES_PROVISION: "false",
         };
-        let scope = Option.none<OwnerScope>();
+        let scope = Option.none<typeof Scope.Type>();
+        let nativeInput =
+          Option.none<
+            Effect.Effect.Success<ReturnType<typeof readNativeInput>>
+          >();
         let token = Option.none<string>();
         let built =
           Option.none<
             Effect.Effect.Success<ReturnType<typeof prepareTarget>>
           >();
-        const prepare = (context: OwnerScope, output: string) => {
+        let recovered =
+          Option.none<
+            Effect.Effect.Success<ReturnType<typeof prepareRecovery>>
+          >();
+        const prepare = (context: typeof Scope.Type, output: string) => {
           const builtConfig = join(
             context.repository,
             "apps/forum/dist/server/wrangler.json",
@@ -168,14 +188,20 @@ export const ownerReleaseCommand = (args: readonly string[]) =>
                 authorizeTarget: true,
               }),
             ),
+            Effect.tap((prepared) =>
+              Option.isSome(nativeInput)
+                ? nativeInput.value.verifyPrepared(prepared.target)
+                : Effect.void,
+            ),
           );
         };
-        const source = (context: OwnerScope) =>
+        const source = (context: typeof Scope.Type) =>
           Effect.gen(function* () {
             const root = yield* io(() => realpath(context.repository));
             if (
               root !== resolve(context.repository) ||
-              resolve(context.journalPath) !== context.journalPath
+              (context.journalPath !== undefined &&
+                resolve(context.journalPath) !== context.journalPath)
             )
               return yield* Effect.fail(
                 failure("authorization", "parent-execution-path-mismatch"),
@@ -198,6 +224,7 @@ export const ownerReleaseCommand = (args: readonly string[]) =>
               return yield* Effect.fail(
                 failure("authorization", "parent-source-context-mismatch"),
               );
+            if (Option.isSome(nativeInput)) yield* nativeInput.value.verify;
           });
         const open = Effect.suspend(() => {
           if (Option.isNone(scope))
@@ -230,6 +257,43 @@ export const ownerReleaseCommand = (args: readonly string[]) =>
               join(state, "target.json"),
             );
             built = Option.some(prepared);
+            if (
+              context.operation === "recover" &&
+              parent.recovery !== undefined
+            ) {
+              const selection = yield* parent.recovery;
+              // No credential has been read. Keep the admitted fresh output and
+              // select the archive independently; never relabel checkout B as A.
+              const selected = yield* prepareRecovery({
+                selection,
+                applicationRepository: context.repository,
+                identity: context.identity,
+                sourceRevision: context.sourceRevision,
+                canonicalOrigin:
+                  context.canonicalOrigin ?? context.identity.defaultOrigin,
+                output: join(state, "recovery-target.json"),
+              });
+              yield* authorizeZoneTarget(
+                selected.prepared.target,
+                context.zoneGrants ?? [],
+              );
+              const current = yield* prepare(
+                context,
+                join(state, "precredential-fresh-verify.json"),
+              );
+              if (
+                current.artifact.artifactDigest !==
+                prepared.artifact.artifactDigest
+              )
+                return yield* Effect.fail(
+                  failure("build", "owner-artifact-changed"),
+                );
+              yield* source(context);
+              recovered = Option.some(selected);
+            }
+            // Recheck native input after the fresh build/config fingerprints and
+            // immediately before the existing lazy credential boundary.
+            if (Option.isSome(nativeInput)) yield* nativeInput.value.verify;
           }).pipe(
             Effect.zipRight(parent.credential),
             Effect.flatMap((value) => {
@@ -249,13 +313,6 @@ export const ownerReleaseCommand = (args: readonly string[]) =>
         const authorization: typeof EntryAuthorization.Service = {
           admit: (input) =>
             Effect.gen(function* () {
-              if (input.mode !== "cli")
-                return yield* Effect.fail(
-                  failure(
-                    "authorization",
-                    "native-authorization-handoff-unproved",
-                  ),
-                );
               const context = yield* parent.authorize(input).pipe(
                 Effect.flatMap((value) =>
                   Schema.decodeUnknown(Scope)(value, {
@@ -271,7 +328,9 @@ export const ownerReleaseCommand = (args: readonly string[]) =>
               );
               if (
                 context.operation !== input.operation ||
-                context.journalPath !== resolve(input.inputPath) ||
+                (input.mode === "cli"
+                  ? context.journalPath !== resolve(input.inputPath)
+                  : context.journalPath !== undefined) ||
                 (
                   [
                     "d1:read",
@@ -285,6 +344,20 @@ export const ownerReleaseCommand = (args: readonly string[]) =>
                   failure("authorization", "parent-execution-scope-mismatch"),
                 );
               yield* source(context);
+              if (input.mode === "native") {
+                // No journal, env flag or permissive factory. The parent already
+                // authorized this mode/source/operation and exact retained tuple.
+                nativeInput = Option.some(
+                  yield* readNativeInput(input.inputPath, context.identity),
+                );
+                scope = Option.some(context);
+                const provider = yield* open;
+                yield* verifyRetainedIdentity(context.identity, provider);
+                return {
+                  identity: context.identity,
+                  executorRef: context.executorRef,
+                };
+              }
               scope = Option.some(context);
               const admitted = yield* ownerEntryAuthorization(
                 context.repository,
@@ -312,7 +385,8 @@ export const ownerReleaseCommand = (args: readonly string[]) =>
                 Option.isNone(scope) ||
                 Option.isNone(token) ||
                 Option.isNone(built) ||
-                input.mode !== "cli" ||
+                (input.mode === "native" && Option.isNone(nativeInput)) ||
+                (input.mode === "cli" && Option.isSome(nativeInput)) ||
                 !sameIdentity(scope.value.identity, admission.identity)
               )
                 return yield* Effect.fail(
@@ -321,7 +395,10 @@ export const ownerReleaseCommand = (args: readonly string[]) =>
               const context = scope.value,
                 credential = token.value;
               yield* source(context);
-              const prepared = built.value;
+              const fresh = built.value;
+              const prepared = Option.isSome(recovered)
+                ? recovered.value.prepared
+                : fresh;
               yield* authorizeZoneTarget(
                 prepared.target,
                 context.zoneGrants ?? [],
@@ -341,7 +418,9 @@ export const ownerReleaseCommand = (args: readonly string[]) =>
                   })),
                 ),
               );
-              const states = yield* physicalStates(sources);
+              const states = Option.isSome(recovered)
+                ? recovered.value.states
+                : yield* physicalStates(sources);
               // Recovery cannot infer compatibility from an old prefix. This admitted
               // source is qualified only against its exact fully migrated physical state.
               // A future schema needs separate archived-Worker compatibility qualification.
@@ -350,14 +429,16 @@ export const ownerReleaseCommand = (args: readonly string[]) =>
                 return yield* Effect.fail(
                   failure("build", "physical-state-required"),
                 );
-              const artifact = {
-                ...prepared.artifact,
-                schemaDigest: completeState.physicalDigest,
-                compatibleSchemas:
-                  input.operation === "recover"
-                    ? [completeState.physicalDigest]
-                    : [],
-              };
+              const artifact = Option.isSome(recovered)
+                ? prepared.artifact
+                : {
+                    ...prepared.artifact,
+                    schemaDigest: completeState.physicalDigest,
+                    compatibleSchemas:
+                      input.operation === "recover"
+                        ? [completeState.physicalDigest]
+                        : [],
+                  };
               const verify = Effect.gen(function* () {
                 yield* source(context);
                 const current = yield* prepare(
@@ -365,21 +446,24 @@ export const ownerReleaseCommand = (args: readonly string[]) =>
                   join(state, "verify-only.json"),
                 );
                 if (
-                  current.artifact.artifactDigest !== artifact.artifactDigest ||
+                  current.artifact.artifactDigest !==
+                    fresh.artifact.artifactDigest ||
                   (yield* io(() => readFile(artifact.configPath, "utf8"))) !==
                     JSON.stringify(prepared.target)
                 )
                   return yield* Effect.fail(
                     failure("build", "owner-artifact-changed"),
                   );
+                if (Option.isSome(recovered)) yield* recovered.value.verify;
               });
-              yield* io(() =>
-                writeFile(
-                  artifact.configPath,
-                  JSON.stringify(prepared.target),
-                  { flag: "wx", mode: 0o600 },
-                ),
-              );
+              if (Option.isNone(recovered))
+                yield* io(() =>
+                  writeFile(
+                    artifact.configPath,
+                    JSON.stringify(prepared.target),
+                    { flag: "wx", mode: 0o600 },
+                  ),
+                );
               const v1 = yield* io(() =>
                 readFile(
                   join(

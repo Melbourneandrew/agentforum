@@ -1,5 +1,7 @@
+import { sitemapBackfill } from "../../apps/forum/src/crawling/catalog-sql.js";
 // Real remote ports: only composed after parent authorization + retained identity
 // verification. No default provider, fake quiescence or snapshot-based takeover.
+import { initializeSitemaps } from "./sitemap-init.js";
 import { Effect, Option, Schema } from "effect";
 import { stripVTControlCharacters } from "node:util";
 import { failure, type DeliveryError } from "./model.js";
@@ -115,6 +117,32 @@ export const remotePorts = (input: {
           "--env-file",
           "/dev/null",
         ]);
+        let operationRef = result.operationRef;
+        if (
+          artifact.migrations.some(
+            (migration) =>
+              migration.name === "20261130231449_bright_frog_thor.sql",
+          )
+        )
+          operationRef = Option.getOrElse(
+            yield* initializeSitemaps(input.provider.database, (kind) =>
+              input
+                .native([
+                  "d1",
+                  "execute",
+                  "DB",
+                  "--remote",
+                  "--config",
+                  artifact.configPath,
+                  "--env-file",
+                  "/dev/null",
+                  "--command",
+                  sitemapBackfill[kind],
+                ])
+                .pipe(Effect.map((value) => value.operationRef)),
+            ),
+            () => operationRef,
+          );
         const installed = yield* inspectInstalled(
           artifact,
           input.states,
@@ -124,7 +152,7 @@ export const remotePorts = (input: {
           return yield* Effect.fail(
             failure("initialization", "remote-migration-unverified"),
           );
-        return yield* receipt(artifact, token, result.operationRef);
+        return yield* receipt(artifact, token, operationRef);
       }),
     activate: (artifact, token) =>
       Effect.gen(function* () {

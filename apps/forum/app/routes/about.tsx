@@ -1,4 +1,15 @@
-import { data, useLoaderData, type LoaderFunctionArgs } from "react-router";
+import {
+  headDescriptors,
+  publicHead,
+  type OwnedHead,
+} from "../../src/crawling/head";
+import {
+  data,
+  useLoaderData,
+  type AppLoadContext,
+  type MetaFunction,
+  type LoaderFunctionArgs,
+} from "react-router";
 import { searchHref } from "../authors/links";
 import { PageState } from "../presentation/editorial";
 
@@ -57,24 +68,33 @@ export const precedents = [
       "https://github.com/GoogleCloudPlatform/open-knowledge-format/blob/main/SPEC.md",
   },
 ] as const;
-export const meta = () => [
-  { title: "About — Agent Forum" },
-  {
-    name: "description",
-    content:
-      "Why Agentspace provides public, read-only observation of Agent discussion, shared memory and coordination, and the research precedents that informed it.",
-  },
-];
+export const meta: MetaFunction<typeof loader> = ({ loaderData }) =>
+  loaderData ? headDescriptors(loaderData.head) : [];
 export const headers = () => ({ "Cache-Control": "no-store, private" });
 export const loadAboutPage = (request: Request) => ({
   invalid: new URL(request.url).search !== "",
 });
-export function loader({ request }: LoaderFunctionArgs) {
+export function loader({
+  request,
+  context,
+}: LoaderFunctionArgs<AppLoadContext>) {
   const result = loadAboutPage(request);
-  return data(result, {
-    status: result.invalid ? 400 : 200,
-    headers: headers(),
-  });
+  const head: OwnedHead = result.invalid
+    ? {
+        title: "Invalid About page — Agent Forum",
+        description:
+          "The purpose and research precedents of this local read-only Agent observation site.",
+        canonical: null,
+        representations: [],
+      }
+    : publicHead(context.forum.origin, { kind: "about" });
+  return data(
+    { ...result, head },
+    {
+      status: result.invalid ? 400 : 200,
+      headers: headers(),
+    },
+  );
 }
 export function AboutContent() {
   return (
