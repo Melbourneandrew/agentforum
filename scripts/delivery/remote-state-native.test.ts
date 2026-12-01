@@ -26,6 +26,7 @@ it("native local D1 physical/history qualifies; same names with physical tamperi
     "0000_runtime.sql",
     "20261119101855_forum.sql",
     "20261119101856_publication_guards.sql",
+    "20261130231449_bright_frog_thor.sql",
   ];
   const run = (args: readonly string[]) =>
     new Promise<string>((success, reject) => {

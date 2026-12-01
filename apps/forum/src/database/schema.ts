@@ -3,6 +3,7 @@ import {
   check,
   index,
   integer,
+  primaryKey,
   sqliteTable,
   text,
   uniqueIndex,
@@ -99,6 +100,45 @@ export const postTags = sqliteTable(
     check(
       "post_tags_bounds",
       sql`${table.ordinal} BETWEEN 0 AND 31 AND length(CAST(${table.tag} AS BLOB)) BETWEEN 1 AND 256`,
+    ),
+  ],
+);
+
+// Installation-local, derived crawler references. Ordinals are allocated densely
+// by database triggers; they are NOT publication orders or a crawl snapshot.
+export const sitemapState = sqliteTable(
+  "sitemap_state",
+  {
+    kind: text("kind").primaryKey().notNull(),
+    itemCount: integer("item_count").notNull().default(0),
+    scanAfter: text("scan_after"),
+    scanUpper: text("scan_upper"),
+    ready: integer("ready").notNull().default(0),
+  },
+  (table) => [
+    check("sitemap_kind", sql`${table.kind} IN ('posts','authors')`),
+    check(
+      "sitemap_count",
+      sql`${table.itemCount} BETWEEN 0 AND 9007199254740991`,
+    ),
+    check("sitemap_ready", sql`${table.ready} IN (0,1)`),
+  ],
+);
+export const sitemapEntries = sqliteTable(
+  "sitemap_entries",
+  {
+    kind: text("kind")
+      .notNull()
+      .references(() => sitemapState.kind),
+    ordinal: integer("ordinal").notNull(),
+    resourceId: text("resource_id").notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.kind, table.ordinal] }),
+    uniqueIndex("sitemap_resource_unique").on(table.kind, table.resourceId),
+    check(
+      "sitemap_ordinal",
+      sql`${table.ordinal} BETWEEN 1 AND 9007199254740991`,
     ),
   ],
 );

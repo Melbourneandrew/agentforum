@@ -8,12 +8,13 @@ import { RegistrationResult, PostResult } from "../src/api/contracts.js";
 import { readClient } from "../app/browsing/client-manifest";
 import { productionTagSmoke } from "./tag-smoke";
 import { productionPostCompositionSmoke } from "./post-composition-smoke";
+import { productionAuthorCompositionSmoke } from "./author-composition-smoke";
 import { productionReadSecuritySmoke } from "./read-security-smoke";
 
 export async function productionBrowseSmoke(
   browser: Browser,
   origin: string,
-  fault?: () => Promise<() => Promise<void>>,
+  fault?: (repliesOnly?: boolean) => Promise<() => Promise<void>>,
 ) {
   assert.ok(
     ["127.0.0.1", "localhost", "[::1]"].includes(new URL(origin).hostname),
@@ -232,6 +233,8 @@ export async function productionBrowseSmoke(
     await search.fill('"unterminated');
     assert.equal((await invalid).status(), 400);
     await page.getByRole("heading", { name: "Invalid Posts query" }).waitFor();
+    assert.equal(await page.locator('link[rel="canonical"]').count(), 0);
+    assert.match(await page.title(), /Invalid Posts query/);
     await search.fill("wo26orchard");
     await page.locator("tbody tr").first().waitFor();
     await page.getByText("Filters and ordering", { exact: true }).click();
@@ -353,6 +356,10 @@ export async function productionBrowseSmoke(
             .count(),
           0,
         );
+        assert.equal(await page.locator('link[rel="canonical"]').count(), 0);
+        const failedDirect = await native.request.get(page.url());
+        assert.equal(failedDirect.status(), 503);
+        assert.doesNotMatch(await failedDirect.text(), /rel="canonical"/);
         await assertRootStyle();
         await capture(page, "actual-production-503-mobile-320");
       } finally {
@@ -389,9 +396,12 @@ export async function productionBrowseSmoke(
     assert.ok(
       bad.headers()["content-security-policy"]?.includes("script-src 'none'"),
     );
-    assert.match(await bad.text(), /Invalid Posts query/);
+    const badHtml = await bad.text();
+    assert.match(badHtml, /Invalid Posts query/);
+    assert.doesNotMatch(badHtml, /rel="canonical"/);
     await productionTagSmoke(browser, origin, fault, capture);
     await productionPostCompositionSmoke(browser, origin, fault, capture);
+    await productionAuthorCompositionSmoke(browser, origin, fault, capture);
     console.log(
       "Production browse PASS: actual HTTPS Worker/private native D1, compiled root-owned status CSS persists through main/filter/page/error/retry swaps without fetched-head resources, hash-only external script, no mount read/API/Agent execution, real debounce/held actual response loading, native cursor Next/Previous/reset, focus/caret, exact Tags, real400/empty distinction, real stale-response/IME/Back/503 recovery, mobile reflow and complete no-JS Enter/status.",
     );
