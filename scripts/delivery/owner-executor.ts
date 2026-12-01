@@ -40,6 +40,7 @@ import { decodeConfig, prepareTarget } from "./release-config.js";
 import { authorizeZoneTarget, ZoneGrant } from "./zone-authority.js";
 import { physicalStates } from "./remote-state.js";
 import { remotePorts } from "./remote-release.js";
+import { stopAfterAcknowledgedMigration } from "./release-qualification.js";
 import { prepareRecovery, type RecoverySelection } from "./release-recovery.js";
 import {
   entryCommand,
@@ -78,6 +79,14 @@ export class ParentExecution extends Context.Tag("delivery/ParentExecution")<
     // Selection/evidence DATA, accessed only after existing Scope/journal/source
     // admission and fresh private IPC build. Never supplies authority or grants.
     readonly recovery?: Effect.Effect<RecoverySelection, DeliveryError>;
+    // Optional trusted-parent qualification only, never a CLI/env/JSON grant.
+    // Update-only: the strict helper runs this effect after genuine migration
+    // success, exact installed readback and durable ACK, then ALWAYS fails before
+    // activation. It cannot supply authority, terminal evidence or readiness.
+    readonly qualificationStopAfterMigration?: Effect.Effect<
+      void,
+      DeliveryError
+    >;
   }
 >() {}
 export const deniedParentExecution: typeof ParentExecution.Service = {
@@ -156,6 +165,8 @@ export const ownerReleaseCommand = (args: readonly string[]) =>
           Option.none<
             Effect.Effect.Success<ReturnType<typeof readNativeInput>>
           >();
+        let qualificationStop =
+          Option.none<Effect.Effect<void, DeliveryError>>();
         let token = Option.none<string>();
         let built =
           Option.none<
@@ -344,6 +355,16 @@ export const ownerReleaseCommand = (args: readonly string[]) =>
                   failure("authorization", "parent-execution-scope-mismatch"),
                 );
               yield* source(context);
+              // Read only after parent authority/scope/source admission. Snapshot
+              // the in-process effect; no later parent mutation can change it.
+              const stopped = Option.fromNullable(
+                parent.qualificationStopAfterMigration,
+              );
+              if (Option.isSome(stopped) && input.operation !== "update")
+                return yield* Effect.fail(
+                  failure("authorization", "qualification-stop-update-only"),
+                );
+              qualificationStop = stopped;
               if (input.mode === "native") {
                 // No journal, env flag or permissive factory. The parent already
                 // authorized this mode/source/operation and exact retained tuple.
@@ -541,6 +562,31 @@ export const ownerReleaseCommand = (args: readonly string[]) =>
                   );
                   return { stdout, operationRef };
                 });
+              const ports = remotePorts({
+                artifact,
+                states,
+                provider,
+                executorRef: admission.executorRef,
+                verify,
+                native,
+                readiness: {
+                  request: (request) =>
+                    Effect.tryPromise({
+                      try: () => {
+                        // Honest application identification at the production
+                        // transport only; preserve the verifier's request policy.
+                        const headers = new Headers(request.headers);
+                        headers.set("User-Agent", "AgentForum-Readiness/1.0");
+                        return fetch(request, {
+                          headers,
+                          signal: AbortSignal.timeout(30_000),
+                        });
+                      },
+                      catch: () =>
+                        failure("readiness", "owner-readiness-unavailable"),
+                    }),
+                },
+              });
               return {
                 artifact,
                 ownerId: randomUUID(),
@@ -559,24 +605,15 @@ export const ownerReleaseCommand = (args: readonly string[]) =>
                     "/dev/null",
                   ]).pipe(Effect.asVoid),
                 },
-                ports: remotePorts({
-                  artifact,
-                  states,
-                  provider,
-                  executorRef: admission.executorRef,
-                  verify,
-                  native,
-                  readiness: {
-                    request: (request) =>
-                      Effect.tryPromise({
-                        try: () =>
-                          fetch(request, {
-                            signal: AbortSignal.timeout(30_000),
-                          }),
-                        catch: () =>
-                          failure("readiness", "owner-readiness-unavailable"),
-                      }),
-                  },
+                ports: Option.match(qualificationStop, {
+                  onNone: () => ports,
+                  onSome: (stopped) =>
+                    stopAfterAcknowledgedMigration({
+                      ports,
+                      database: provider.database,
+                      executorRef: admission.executorRef,
+                      stopped,
+                    }),
                 }),
               };
             }),

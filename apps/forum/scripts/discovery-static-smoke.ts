@@ -38,9 +38,12 @@ for (const [path, type] of representations) {
     response.headers.get("Content-Type"),
   );
   const options = await request(path, "OPTIONS");
-  // Static Assets rejects OPTIONS with405; this is not a business operation.
-  // Do not force Worker-first routing merely to turn a safe rejection into204.
-  assert.equal(options.status, 405, path);
+  // WO-31 routes all Docs representations through the Worker for canonical
+  // metadata; its safe OPTIONS is204. Direct Static Assets still rejects405.
+  // Keep exact per-surface expectations rather than accepting either result.
+  const workerFirst = path.startsWith("/docs/");
+  assert.equal(options.status, workerFirst ? 204 : 405, path);
+  if (workerFirst) assert.equal(await options.text(), "", path);
 }
 assert.equal(
   await (await request("/llms.txt")).text(),

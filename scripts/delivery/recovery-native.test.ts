@@ -966,11 +966,13 @@ it("complete archived Worker retains data on exact newer native schema; real con
       ],
     };
     await writeFile(ownerNativePath, JSON.stringify(ownerNativeRaw));
-    let nativeCredentials = 0;
+    let nativeCredentials = 0,
+      qualificationStops = 0;
     const nativeOwner = (
       data?: typeof selection,
       operation: "update" | "recover" = "recover",
       changeAfterBuild = false,
+      qualifyUpdateStop = false,
     ) =>
       Effect.either(
         ownerReleaseCommand([
@@ -985,6 +987,13 @@ it("complete archived Worker retains data on exact newer native schema; real con
               expect(input.mode).toBe("native");
               return Effect.succeed({ ...nativeContext, operation });
             },
+            ...(qualifyUpdateStop
+              ? {
+                  qualificationStopAfterMigration: Effect.sync(() => {
+                    qualificationStops++;
+                  }),
+                }
+              : {}),
             ...(data === undefined
               ? {}
               : {
@@ -1012,12 +1021,15 @@ it("complete archived Worker retains data on exact newer native schema; real con
     // Genuine supported A, current B tooling and actual private IPC fresh build.
     // Stop before provider construction; this does NOT prove a provider launcher.
     const nativeUpdate = await Effect.runPromise(
-      nativeOwner(undefined, "update"),
+      nativeOwner(undefined, "update", false, true),
     );
     expect(Either.isLeft(nativeUpdate) && nativeUpdate.left.code).toBe(
       "native-test-stop-before-provider",
     );
     expect(nativeCredentials).toBe(1);
+    // Actual owner fresh supported-A IPC with the parent seam still cannot stop
+    // before credentials/provider/migration/durable ACK. No fake provider outcome.
+    expect(qualificationStops).toBe(0);
     const nativeRecover = await Effect.runPromise(nativeOwner(selection));
     expect(Either.isLeft(nativeRecover) && nativeRecover.left.code).toBe(
       "native-test-stop-before-provider",
