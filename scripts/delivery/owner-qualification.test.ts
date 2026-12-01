@@ -411,3 +411,165 @@ it.each(["cli", "native"] as const)(
     expect(stopAfterAcknowledgedMigration).not.toHaveBeenCalled();
   },
 );
+
+// Exercise the EXACT production closure captured from actual ownerReleaseCommand
+// construction, not a reimplemented/exported test transport. The existing fixture
+// admission still stops before bootstrap: these HTTP fixtures are NOT provider
+// evidence, activation proof or complete-install qualification.
+const productionReadiness = async () => {
+  const result = await run("native", "update", parent("native", "update"));
+  expect(Either.isLeft(result) && result.left.code).toBe(
+    "unit-stop-before-control",
+  );
+  const input = vi.mocked(remotePorts).mock.calls[0]?.[0];
+  const ports = vi.mocked(remotePorts).mock.results[0];
+  if (!input || ports?.type !== "return")
+    throw new Error("missing production readiness adapter");
+  return { input, ports: ports.value };
+};
+it.each(["GET", "POST"] as const)(
+  "production readiness %s names its application and preserves the request and timeout",
+  async (method) => {
+    const { input } = await productionReadiness();
+    const payload = '{"limit":1,"q":"unit α"}';
+    const request = new Request(
+      `${identity.defaultOrigin}/v1/search?payload=%7B%22limit%22%3A1%7D`,
+      {
+        method,
+        redirect: "manual",
+        credentials: "omit",
+        cache: "no-store",
+        headers: {
+          "User-Agent": "AgentForum-ReleaseVerifier/1.0",
+          Accept: "application/json",
+          "Content-Type": "application/json; charset=utf-8",
+          "X-Unit-Preserved": "unchanged",
+        },
+        ...(method === "POST" ? { body: payload } : {}),
+      },
+    );
+    const response = Response.json({ unit: "transport-only" });
+    let outgoing: Request | undefined;
+    const fetcher = vi.fn<typeof fetch>((incoming, init) => {
+      outgoing = new Request(incoming, init);
+      return Promise.resolve(response);
+    });
+    vi.stubGlobal("fetch", fetcher);
+    const timeout = vi.spyOn(AbortSignal, "timeout");
+    try {
+      expect(await Effect.runPromise(input.readiness.request(request))).toBe(
+        response,
+      );
+      expect(fetcher).toHaveBeenCalledTimes(1);
+      expect(fetcher.mock.calls[0]?.[0]).toBe(request);
+      expect(timeout).toHaveBeenCalledExactlyOnceWith(30_000);
+      const signal = fetcher.mock.calls[0]?.[1]?.signal;
+      expect(signal).toBeInstanceOf(AbortSignal);
+      expect(signal?.aborted).toBe(false);
+      expect(outgoing?.url).toBe(request.url);
+      expect(outgoing?.method).toBe(method);
+      expect(outgoing?.redirect).toBe("manual");
+      expect(outgoing?.credentials).toBe("omit");
+      expect(outgoing?.cache).toBe("no-store");
+      expect(outgoing?.headers.get("User-Agent")).toBe(
+        "AgentForum-Readiness/1.0",
+      );
+      expect(outgoing?.headers.get("Accept")).toBe("application/json");
+      expect(outgoing?.headers.get("Content-Type")).toBe(
+        "application/json; charset=utf-8",
+      );
+      expect(outgoing?.headers.get("X-Unit-Preserved")).toBe("unchanged");
+      expect(await outgoing?.text()).toBe(method === "POST" ? payload : "");
+      expect(request.headers.get("User-Agent")).toBe(
+        "AgentForum-ReleaseVerifier/1.0",
+      );
+    } finally {
+      timeout.mockRestore();
+    }
+  },
+);
+it("production readiness transport failures retain their redacted typed error", async () => {
+  const { input } = await productionReadiness();
+  const requests: Request[] = [];
+  vi.stubGlobal("fetch", (incoming: RequestInfo | URL, init?: RequestInit) => {
+    requests.push(new Request(incoming, init));
+    return Promise.reject(new Error("UNIT-detail-must-not-escape"));
+  });
+  const result = await Effect.runPromise(
+    Effect.either(
+      input.readiness.request(
+        new Request(identity.defaultOrigin, { redirect: "manual" }),
+      ),
+    ),
+  );
+  expect(Either.isLeft(result) && result.left.stage).toBe("readiness");
+  expect(Either.isLeft(result) && result.left.code).toBe(
+    "owner-readiness-unavailable",
+  );
+  expect(JSON.stringify(result)).not.toContain("UNIT-detail-must-not-escape");
+  expect(requests[0]?.headers.get("User-Agent")).toBe(
+    "AgentForum-Readiness/1.0",
+  );
+});
+it.each([
+  { problem: "403", expected: "required-surface-unavailable" },
+  { problem: "redirect", expected: "required-surface-unavailable" },
+  { problem: "incomplete-docs", expected: "incomplete-observation-or-docs" },
+  {
+    problem: "invalid-discovery",
+    expected: "discovery-guide-or-skill-mismatch",
+  },
+] as const)(
+  "actual production readiness remains fail-closed for $problem with its named UA",
+  async ({ problem, expected }) => {
+    const { input, ports } = await productionReadiness();
+    const requests: Request[] = [];
+    vi.stubGlobal(
+      "fetch",
+      (incoming: RequestInfo | URL, init?: RequestInit) => {
+        const request = new Request(incoming, init);
+        requests.push(request);
+        if (problem === "403")
+          return Promise.resolve(
+            new Response("error code: 1010", { status: 403 }),
+          );
+        if (problem === "redirect")
+          return Promise.resolve(
+            Response.redirect(`${identity.defaultOrigin}/elsewhere`, 302),
+          );
+        const path = new URL(request.url).pathname;
+        return Promise.resolve(
+          new Response(
+            path === "/docs/" && problem === "incomplete-docs"
+              ? "<main>not a complete installation</main>"
+              : path === "/" || path === "/docs/"
+                ? "<main>unit surface, NOT installation proof</main>"
+                : "invalid guide fixture",
+          ),
+        );
+      },
+    );
+    // UNIT correlation DATA only, never a claimed provider activation receipt.
+    const result = await Effect.runPromise(
+      Effect.either(
+        ports.readiness(input.artifact, {
+          sourceRevision: input.artifact.sourceRevision,
+          artifactDigest: input.artifact.artifactDigest,
+          version: "unit-not-provider-evidence",
+        }),
+      ),
+    );
+    expect(Either.isLeft(result) && result.left.stage).toBe("readiness");
+    expect(Either.isLeft(result) && result.left.code).toBe(expected);
+    expect(requests.length).toBeGreaterThan(0);
+    expect(
+      requests.every(
+        (request) =>
+          request.headers.get("User-Agent") === "AgentForum-Readiness/1.0",
+      ),
+    ).toBe(true);
+    expect(requests.every((request) => request.redirect === "manual")).toBe(
+      true,
+    );
+  },
+);

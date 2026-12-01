@@ -572,10 +572,16 @@ export const ownerReleaseCommand = (args: readonly string[]) =>
                 readiness: {
                   request: (request) =>
                     Effect.tryPromise({
-                      try: () =>
-                        fetch(request, {
+                      try: () => {
+                        // Honest application identification at the production
+                        // transport only; preserve the verifier's request policy.
+                        const headers = new Headers(request.headers);
+                        headers.set("User-Agent", "AgentForum-Readiness/1.0");
+                        return fetch(request, {
+                          headers,
                           signal: AbortSignal.timeout(30_000),
-                        }),
+                        });
+                      },
                       catch: () =>
                         failure("readiness", "owner-readiness-unavailable"),
                     }),
