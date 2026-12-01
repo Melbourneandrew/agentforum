@@ -714,6 +714,11 @@ describe("accepted Docs32 OpenAPI origin contract", () => {
       renderedOrigin?: string;
       unavailableCanonical?: boolean;
       unavailableDefault?: boolean;
+      response?: {
+        path: string;
+        method?: string;
+        make: () => Response;
+      };
     } = {},
   ) => {
     const origin = options.canonicalOrigin ?? identity.defaultOrigin;
@@ -736,14 +741,25 @@ describe("accepted Docs32 OpenAPI origin contract", () => {
             calls.push({ path, method: request.method });
             const hosted = new URL(request.url).origin;
             origins.push(hosted);
+            expect(request.redirect).toBe("manual");
+            if (
+              options.response?.path === path &&
+              (options.response.method === undefined ||
+                options.response.method === request.method)
+            )
+              return options.response.make();
             if (
               (options.unavailableCanonical &&
                 hosted === options.canonicalOrigin) ||
               (options.unavailableDefault && hosted === identity.defaultOrigin)
             )
               return new Response("", { status: 503 });
-            if (path === "/" || path === "/docs/")
+            if (path === "/")
               return new Response("<main>contract probe fixture</main>");
+            if (path === "/docs/")
+              return new Response(
+                readFileSync("apps/forum/public/docs/index.html", "utf8"),
+              );
             if (path === "/llms.txt" || path === "/skill.md")
               return new Response(
                 readFileSync("apps/forum/public/llms.txt", "utf8"),
@@ -777,6 +793,121 @@ describe("accepted Docs32 OpenAPI origin contract", () => {
     );
     return { program, calls, origins };
   };
+  it("accepts genuine generated operating guidance without claiming provider or button qualification", async () => {
+    const h = probe([{ url: "/" }]);
+    const receipt = await Effect.runPromise(h.program);
+    expect(receipt).toEqual({
+      sourceRevision: artifact.sourceRevision,
+      artifactDigest: artifact.artifactDigest,
+      defaultOrigin: identity.defaultOrigin,
+      canonicalOrigin: identity.defaultOrigin,
+      checks: {
+        website: true,
+        docs: true,
+        discovery: true,
+        contract: true,
+        apiReads: true,
+      },
+    });
+    expect(h.calls.filter((call) => call.path.startsWith("/v1/"))).toEqual([
+      { path: "/v1/search", method: "GET" },
+      { path: "/v1/search", method: "POST" },
+    ]);
+  });
+  it.each([
+    {
+      name: "explicitly incomplete Docs",
+      path: "/docs/",
+      make: () =>
+        new Response("<main>This is not a complete installation.</main>"),
+      error: "incomplete-observation-or-docs",
+    },
+    {
+      name: "missing Docs main",
+      path: "/docs/",
+      make: () => new Response("Operating guide without its document main"),
+      error: "incomplete-observation-or-docs",
+    },
+    {
+      name: "provider 403 / Cloudflare 1010 on the website",
+      path: "/",
+      make: () => new Response("Cloudflare Error 1010", { status: 403 }),
+      error: "required-surface-unavailable",
+    },
+    {
+      name: "provider 403 on Docs",
+      path: "/docs/",
+      make: () => new Response("Cloudflare Error 1010", { status: 403 }),
+      error: "required-surface-unavailable",
+    },
+    {
+      name: "redirected Docs",
+      path: "/docs/",
+      make: () => Response.redirect(`${identity.defaultOrigin}/elsewhere`, 302),
+      error: "required-surface-unavailable",
+    },
+    {
+      name: "unavailable discovery",
+      path: "/llms.txt",
+      make: () => new Response("Unavailable", { status: 403 }),
+      error: "discovery-unavailable",
+    },
+    {
+      name: "malformed OpenAPI",
+      path: "/docs/openapi.json",
+      make: () => new Response("not JSON"),
+      error: "contract-unavailable",
+    },
+    {
+      name: "missing GET/POST contract operations",
+      path: "/docs/openapi.json",
+      make: () =>
+        new Response(JSON.stringify({ servers: [{ url: "/" }], paths: {} })),
+      error: "contract-operation-incomplete",
+    },
+    ...["GET", "POST"].flatMap((method) => [
+      {
+        name: `${method} search provider 403`,
+        path: "/v1/search",
+        method,
+        make: () => new Response("Cloudflare Error 1010", { status: 403 }),
+        error: "api-read-unavailable",
+      },
+      {
+        name: `${method} search redirect`,
+        path: "/v1/search",
+        method,
+        make: () =>
+          Response.redirect(`${identity.defaultOrigin}/elsewhere`, 302),
+        error: "api-read-unavailable",
+      },
+      {
+        name: `${method} search malformed JSON`,
+        path: "/v1/search",
+        method,
+        make: () => new Response("not JSON"),
+        error: "api-read-invalid",
+      },
+      {
+        name: `${method} search invalid result shape`,
+        path: "/v1/search",
+        method,
+        make: () => new Response(JSON.stringify({ posts: [] })),
+        error: "api-read-invalid",
+      },
+    ]),
+  ])(
+    "keeps $name fail-closed with current generated guidance",
+    async (response) => {
+      const h = probe([{ url: "/" }], { response });
+      expect(code(await outcome(h.program))).toBe(response.error);
+      expect(
+        h.calls.every(
+          (call) => !["/v1/register", "/v1/publish"].includes(call.path),
+        ),
+      ).toBe(true);
+    },
+  );
   for (const url of ["/", identity.defaultOrigin])
     it(`accepts the same-origin contract server ${url} with read-only probes`, async () => {
       const h = probe([{ url }]);
