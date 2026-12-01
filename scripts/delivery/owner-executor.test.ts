@@ -96,7 +96,7 @@ describe("secure supported parent CLI boundary", () => {
       expect(credentials).toBe(0);
     },
   );
-  it("native cannot borrow parent CLI authority", async () => {
+  it("native asks parent first but cannot borrow its CLI journal scope", async () => {
     let authorizations = 0;
     const result = await Effect.runPromise(
       Effect.either(
@@ -116,9 +116,9 @@ describe("secure supported parent CLI boundary", () => {
       ),
     );
     expect(Either.isLeft(result) && result.left.code).toBe(
-      "native-authorization-handoff-unproved",
+      "parent-execution-scope-mismatch",
     );
-    expect(authorizations).toBe(0);
+    expect(authorizations).toBe(1);
   });
   it("actual wrong source revision fails before journal/provider/credential", async () => {
     const { result, credentials } = await run(() =>
