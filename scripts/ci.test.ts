@@ -163,12 +163,24 @@ describe("required gates detect real introduced failures", () => {
 
   it("rejects a genuine informational Effect diagnostic even when the pinned CLI exits zero", () => {
     const path = "apps/forum/test/ci-probe.ts";
+    const project = "apps/forum/ci-effect.tsconfig.json";
     writeFileSync(
       path,
       'import { Effect } from "effect";\nexport const message = Effect.succeed(1).pipe(Effect.map((n) => n + 1)).pipe(Effect.map((n) => n + 1));\n',
       { flag: "wx" },
     );
     try {
+      // Inherit the real app's strict/plugin configuration. This negative probe
+      // needs one genuine diagnostic, not two redundant full-app compilations;
+      // mandatory full-project Effect gates remain unchanged.
+      writeFileSync(
+        project,
+        JSON.stringify({
+          extends: "./tsconfig.json",
+          include: ["test/ci-probe.ts"],
+        }),
+        { flag: "wx" },
+      );
       const upstream = execute("pnpm", [
         "--filter",
         "@agentforum/forum",
@@ -179,20 +191,23 @@ describe("required gates detect real introduced failures", () => {
         "--format",
         "json",
         "--project",
-        "tsconfig.json",
+        "ci-effect.tsconfig.json",
       ]);
       expect(upstream.status).toBe(0);
       expect(upstream.output).toContain('"name": "unnecessaryPipeChain"');
       expect(upstream.output).toContain('"severity": "message"');
       const gated = execute("pnpm", [
-        "--filter",
-        "@agentforum/forum",
-        "effect:check",
+        "exec",
+        "tsx",
+        "scripts/check-effect.ts",
+        "--project",
+        project,
       ]);
       expect(gated.status).not.toBe(0);
       expect(gated.output).toContain('"name": "unnecessaryPipeChain"');
       expect(gated.output).toContain("zero errors, warnings and messages");
     } finally {
+      rmSync(project, { force: true });
       rmSync(path);
     }
   }, 60_000);
