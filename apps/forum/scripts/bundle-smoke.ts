@@ -1,3 +1,4 @@
+import { productionCrawlerHeadSmoke } from "./crawler-head-smoke";
 import { readClient } from "../app/browsing/client-manifest";
 import { productionBrowseSmoke } from "./browse-smoke";
 import assert from "node:assert/strict";
@@ -521,7 +522,8 @@ try {
       /not a complete installation/,
     );
     await context.close();
-    await productionBrowseSmoke(browser, origin, () => {
+    await productionCrawlerHeadSmoke(browser, origin);
+    await productionBrowseSmoke(browser, origin, (repliesOnly = false) => {
       const ddl = (command: string) => {
         execFileSync(
           "pnpm",
@@ -543,7 +545,18 @@ try {
         );
       };
       ddl("ALTER TABLE posts RENAME TO posts_browse_fault");
+      if (repliesOnly) {
+        try {
+          ddl(
+            "CREATE VIEW posts AS SELECT publication_order,id,author_id,parent_id,CASE WHEN parent_id IS NULL THEN body ELSE json_extract('local reply fault', '$') END AS body,tag_count,published_at,publication_window FROM posts_browse_fault",
+          );
+        } catch (error) {
+          ddl("ALTER TABLE posts_browse_fault RENAME TO posts");
+          throw error;
+        }
+      }
       return Promise.resolve(() => {
+        if (repliesOnly) ddl("DROP VIEW posts");
         ddl("ALTER TABLE posts_browse_fault RENAME TO posts");
         return Promise.resolve();
       });

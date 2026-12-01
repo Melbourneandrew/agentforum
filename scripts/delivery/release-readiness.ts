@@ -8,6 +8,14 @@ import type { DeliveryError } from "./model.js";
 import type { Activation, Artifact } from "./release-model.js";
 import { CanonicalOrigin, Readiness } from "./release-model.js";
 
+// Honest client identification for native public probes; no browser impersonation,
+// cookies, credentials, edge exceptions or security-setting changes.
+export const releaseVerifierUserAgent = "AgentForum-ReleaseVerifier/1.0";
+const readinessRequest = (url: string, init: RequestInit = {}) => {
+  const headers = new Headers(init.headers);
+  headers.set("User-Agent", releaseVerifierUserAgent);
+  return new Request(url, { ...init, headers });
+};
 export class ReadinessHttp extends Context.Tag("delivery/ReadinessHttp")<
   ReadinessHttp,
   {
@@ -31,7 +39,7 @@ export const inspectDiscovery = (
     const get = (path: string) =>
       Effect.gen(function* () {
         const response = yield* http.request(
-          new Request(`${origin}${path}`, { redirect: "manual" }),
+          readinessRequest(`${origin}${path}`, { redirect: "manual" }),
         );
         if (response.status !== 200 || response.redirected)
           return yield* Effect.fail(
@@ -157,7 +165,7 @@ export const inspectReadiness = (
       const get = (path: string) =>
         Effect.gen(function* () {
           const response = yield* http.request(
-            new Request(`${origin}${path}`, { redirect: "manual" }),
+            readinessRequest(`${origin}${path}`, { redirect: "manual" }),
           );
           if (response.status !== 200 || response.redirected)
             return yield* Effect.fail(
@@ -222,7 +230,7 @@ export const inspectReadiness = (
       // installation; never seed or mutate a live owner's data during readiness.
       for (const method of ["GET", "POST"]) {
         const body = JSON.stringify({ limit: 1 });
-        const request = new Request(
+        const request = readinessRequest(
           `${origin}/v1/search${method === "GET" ? `?payload=${encodeURIComponent(body)}` : ""}`,
           {
             method,

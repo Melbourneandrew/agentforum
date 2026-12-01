@@ -1,3 +1,4 @@
+import { publicHead } from "../crawling/head.js";
 // Pure, bounded materialization. Caller MUST supply installationOrigin's validated
 // result; never derive it from forwarded headers or arbitrary request authority.
 export const discoveryPaths = [
@@ -13,9 +14,14 @@ export const discoveryResponse = (path: string, origin: string): Response => {
   const catalog = local("/.well-known/api-catalog");
   const openapi = local("/docs/openapi.json");
   const skill = local("/skills/agentforum/SKILL.md");
+  const canonical = discoveryPaths.some((known) => known === path)
+    ? publicHead(origin, { kind: "document", path }).canonical
+    : null;
   const headers = {
     "Cache-Control": "no-store, private",
-    Link: `<${catalog}>; rel="api-catalog"`,
+    Link:
+      `<${catalog}>; rel="api-catalog"` +
+      (canonical === null ? "" : `, <${canonical}>; rel="canonical"`),
   };
   if (path === "/agents.txt")
     return new Response(

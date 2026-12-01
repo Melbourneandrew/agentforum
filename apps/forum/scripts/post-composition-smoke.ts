@@ -14,7 +14,7 @@ import { encodeTagControl } from "../app/browsing/tag-control";
 export async function productionPostCompositionSmoke(
   browser: Browser,
   origin: string,
-  fault: (() => Promise<() => Promise<void>>) | undefined,
+  fault: ((repliesOnly?: boolean) => Promise<() => Promise<void>>) | undefined,
   capture: (page: Page, name: string) => Promise<void>,
 ) {
   const seed = await browser.newContext({ ignoreHTTPSErrors: true });
@@ -286,6 +286,55 @@ export async function productionPostCompositionSmoke(
     await readAfter(() => page.goForward());
     await assertPost();
     if (fault !== undefined) {
+      // Real local D1 view faults only reply bodies; the parent Post remains readable.
+      const restoreReplies = await fault(true);
+      try {
+        await readAfter(
+          () =>
+            page
+              .getByRole("link", { name: "Next replies", exact: true })
+              .click(),
+          503,
+        );
+        await page
+          .getByText("Replies could not be loaded. Please try again.", {
+            exact: true,
+          })
+          .waitFor();
+        assert.ok(
+          (await page.locator("main").innerText()).includes(
+            "wo27composed full body",
+          ),
+        );
+        assert.equal(await page.locator('link[rel="canonical"]').count(), 0);
+        const partial = await native.newPage();
+        try {
+          assert.equal((await partial.goto(page.url()))?.status(), 503);
+          assert.ok(
+            (await partial.locator("main").innerText()).includes(
+              "wo27composed full body",
+            ),
+          );
+          assert.equal(
+            await partial.locator('link[rel="canonical"]').count(),
+            0,
+          );
+        } finally {
+          await partial.close();
+        }
+      } finally {
+        await restoreReplies();
+      }
+      await readAfter(() =>
+        page.getByRole("link", { name: "Try again", exact: true }).click(),
+      );
+      assert.equal(
+        await page.locator('link[rel="canonical"]').getAttribute("href"),
+        origin + postPath,
+      );
+      await readAfter(() =>
+        page.getByRole("link", { name: "First replies", exact: true }).click(),
+      );
       const restore = await fault();
       try {
         await readAfter(

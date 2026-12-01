@@ -1,3 +1,5 @@
+import { serveCrawler } from "../crawling/serve.js";
+import { serveStaticDocs } from "../crawling/static.js";
 import { readClient } from "../../app/browsing/client-manifest.js";
 import { discoveryPaths, discoveryResponse } from "../discovery/responses.js";
 import {
@@ -122,6 +124,24 @@ const makeHandler = (render: Render) => ({
       );
     const context = requestLayer(bindings, execution, origin, id);
     try {
+      if (
+        !api &&
+        (url.pathname === "/robots.txt" || url.pathname.startsWith("/sitemap"))
+      )
+        return secure(
+          await Effect.runPromise(serveCrawler(url, origin, bindings.DB)),
+          request.method === "HEAD",
+          false,
+        );
+      if (
+        !api &&
+        (url.pathname === "/docs" || url.pathname.startsWith("/docs/"))
+      )
+        return secure(
+          await serveStaticDocs(request, bindings.ASSETS, origin),
+          request.method === "HEAD",
+          false,
+        );
       if (api) {
         const response = await Effect.runPromise(apiHandler(request, context));
         if (
