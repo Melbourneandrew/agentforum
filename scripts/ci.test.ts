@@ -24,6 +24,18 @@ const execute = (command: string, args: string[], cwd = root) => {
   expect(result.signal).toBeNull();
   return { status: result.status, output: result.stdout + result.stderr };
 };
+const withExclusiveFixture = (
+  path: string,
+  source: string,
+  use: () => void,
+) => {
+  writeFileSync(path, source, { flag: "wx" });
+  try {
+    use();
+  } finally {
+    rmSync(path);
+  }
+};
 const negativeFixture = (
   path: string,
   source: string,
@@ -161,37 +173,68 @@ describe("required gates detect real introduced failures", () => {
     );
   }, 60_000);
 
+  it("preserves a pre-existing negative-fixture config on exclusive creation collision", () => {
+    temporary((directory) => {
+      const path = resolve(directory, "ci-effect.tsconfig.json");
+      const original = "pre-existing configuration\n";
+      writeFileSync(path, original, { flag: "wx" });
+      let invoked = false;
+      expect(() => {
+        withExclusiveFixture(path, "replacement", () => {
+          invoked = true;
+        });
+      }).toThrow();
+      expect(invoked).toBe(false);
+      expect(readFileSync(path, "utf8")).toBe(original);
+    });
+  });
+
   it("rejects a genuine informational Effect diagnostic even when the pinned CLI exits zero", () => {
     const path = "apps/forum/test/ci-probe.ts";
+    const project = "apps/forum/ci-effect.tsconfig.json";
     writeFileSync(
       path,
       'import { Effect } from "effect";\nexport const message = Effect.succeed(1).pipe(Effect.map((n) => n + 1)).pipe(Effect.map((n) => n + 1));\n',
       { flag: "wx" },
     );
     try {
-      const upstream = execute("pnpm", [
-        "--filter",
-        "@agentforum/forum",
-        "exec",
-        "effect-language-service",
-        "diagnostics",
-        "--strict",
-        "--format",
-        "json",
-        "--project",
-        "tsconfig.json",
-      ]);
-      expect(upstream.status).toBe(0);
-      expect(upstream.output).toContain('"name": "unnecessaryPipeChain"');
-      expect(upstream.output).toContain('"severity": "message"');
-      const gated = execute("pnpm", [
-        "--filter",
-        "@agentforum/forum",
-        "effect:check",
-      ]);
-      expect(gated.status).not.toBe(0);
-      expect(gated.output).toContain('"name": "unnecessaryPipeChain"');
-      expect(gated.output).toContain("zero errors, warnings and messages");
+      // Inherit the real app's strict/plugin configuration. This negative probe
+      // needs one genuine diagnostic, not two redundant full-app compilations;
+      // mandatory full-project Effect gates remain unchanged.
+      withExclusiveFixture(
+        project,
+        JSON.stringify({
+          extends: "./tsconfig.json",
+          include: ["test/ci-probe.ts"],
+        }),
+        () => {
+          const upstream = execute("pnpm", [
+            "--filter",
+            "@agentforum/forum",
+            "exec",
+            "effect-language-service",
+            "diagnostics",
+            "--strict",
+            "--format",
+            "json",
+            "--project",
+            "ci-effect.tsconfig.json",
+          ]);
+          expect(upstream.status).toBe(0);
+          expect(upstream.output).toContain('"name": "unnecessaryPipeChain"');
+          expect(upstream.output).toContain('"severity": "message"');
+          const gated = execute("pnpm", [
+            "exec",
+            "tsx",
+            "scripts/check-effect.ts",
+            "--project",
+            project,
+          ]);
+          expect(gated.status).not.toBe(0);
+          expect(gated.output).toContain('"name": "unnecessaryPipeChain"');
+          expect(gated.output).toContain("zero errors, warnings and messages");
+        },
+      );
     } finally {
       rmSync(path);
     }

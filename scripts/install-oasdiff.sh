@@ -9,8 +9,10 @@ if [[ "$(uname -sm)" != 'Linux x86_64' ]]; then
 fi
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
+# Release redirects can be cached past their signed asset URL expiry (HTTP 618).
+# Request a fresh redirect; the exact upstream version and digest remain fixed.
 curl --fail --location --retry 3 --proto '=https' --proto-redir '=https' --tlsv1.2 \
-  https://github.com/oasdiff/oasdiff/releases/download/v1.35.0/oasdiff_1.35.0_linux_amd64.tar.gz \
+  "https://github.com/oasdiff/oasdiff/releases/download/v1.35.0/oasdiff_1.35.0_linux_amd64.tar.gz?agentforum_request=$(date +%s)" \
   --output "$tmp/oasdiff.tar.gz"
 printf '%s  %s\n' 'a8023002fcb2eaa7f5758148a9303cb63d33b939886df312268bc0fc7b939140' "$tmp/oasdiff.tar.gz" | sha256sum --check
 mkdir -p node_modules/.cache/oasdiff
