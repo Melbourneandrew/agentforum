@@ -179,11 +179,11 @@ describe("required gates detect real introduced failures", () => {
       const original = "pre-existing configuration\n";
       writeFileSync(path, original, { flag: "wx" });
       let invoked = false;
-      expect(() =>
+      expect(() => {
         withExclusiveFixture(path, "replacement", () => {
           invoked = true;
-        }),
-      ).toThrow();
+        });
+      }).toThrow();
       expect(invoked).toBe(false);
       expect(readFileSync(path, "utf8")).toBe(original);
     });
