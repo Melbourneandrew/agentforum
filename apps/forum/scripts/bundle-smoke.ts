@@ -208,7 +208,13 @@ try {
   assert.equal((await boundedFetch(new URL(css, origin))).status, 200);
   const docs = await boundedFetch(origin + "/docs/");
   assert.equal(docs.status, 200);
-  assert.match(await docs.text(), /not a complete installation/);
+  const guide = await docs.text();
+  assert.match(guide, /ParentExecution/);
+  assert.match(guide, /first installation uses operation/);
+  assert.match(guide, /before activation/);
+  assert.match(guide, /deny execution/);
+  assert.match(guide, /not yet qualified/);
+  assert.match(guide, /provider: not-run/);
   assert.equal((await boundedFetch(origin + "/missing")).status, 404);
   for (const method of ["GET", "POST"])
     for (const operation of ["register", "publish", "search"]) {
@@ -517,10 +523,13 @@ try {
     );
     await page.getByRole("link", { name: "Operating guide" }).click();
     assert.match(page.url(), /\/docs\//);
-    assert.match(
-      await page.locator("main").innerText(),
-      /not a complete installation/,
-    );
+    const guideText = await page.locator("main").innerText();
+    assert.match(guideText, /ParentExecution/);
+    assert.match(guideText, /first installation uses operation update/);
+    assert.match(guideText, /before activation/);
+    assert.match(guideText, /deny execution/);
+    assert.match(guideText, /not yet qualified/);
+    assert.match(guideText, /provider: not-run/);
     await context.close();
     await productionCrawlerHeadSmoke(browser, origin);
     await productionBrowseSmoke(browser, origin, (repliesOnly = false) => {
