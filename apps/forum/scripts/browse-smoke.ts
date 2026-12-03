@@ -197,13 +197,9 @@ export async function productionBrowseSmoke(
                 await Promise.race([
                   reached.promise,
                   new Promise<never>((_resolve, reject) => {
-                    timeout = setTimeout(
-                      () =>
-                        reject(
-                          new Error("Native document was not intercepted"),
-                        ),
-                      30000,
-                    );
+                    timeout = setTimeout(() => {
+                      reject(new Error("Native document was not intercepted"));
+                    }, 30000);
                   }),
                 ]);
                 assert.equal(
@@ -214,7 +210,9 @@ export async function productionBrowseSmoke(
                   await page.locator("#forum-read-status").isVisible(),
                   false,
                 );
-                await capture(page, "native-browser-owned-pending");
+                // Screenshots wait for document navigation; capture after releasing
+                // this genuine response rather than deadlocking the pending read.
+                console.log("native_document_pending_no_app_overlay_observed");
               } finally {
                 clearTimeout(timeout);
                 gate.resolve(undefined);
@@ -227,6 +225,7 @@ export async function productionBrowseSmoke(
               page.off("close", closed);
             }
             await page.unroute("**/*");
+            await capture(page, "native-after-browser-owned-pending");
           } else filtered = await read(() => search.press("Enter"));
           assert.match(await filtered.text(), /wo26orchard/);
           assert.equal(await page.locator("tbody tr").count(), 10);

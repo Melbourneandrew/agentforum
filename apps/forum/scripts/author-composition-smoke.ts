@@ -252,10 +252,11 @@ export async function productionAuthorCompositionSmoke(
           "Original complete Post remains while native document is held",
         );
         await noAppLoading();
-        await capture(page, "authors-composition-native-document-pending");
+        // Capture only after release: screenshot waits for native navigation.
         release();
       })(),
     ]);
+    await capture(page, "authors-composition-native-document-complete");
     await shell("authors");
     assert.ok(
       await page

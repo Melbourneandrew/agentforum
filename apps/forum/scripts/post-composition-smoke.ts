@@ -282,10 +282,11 @@ export async function productionPostCompositionSmoke(
           "Posts",
         );
         await noAppLoading();
-        await capture(page, "post-composition-native-document-pending");
+        // Capture only after release: screenshot waits for native navigation.
         release();
       })(),
     ]);
+    await capture(page, "post-composition-native-document-complete");
     await assertPost();
     assert.ok(
       await page
