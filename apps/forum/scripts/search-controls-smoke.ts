@@ -200,6 +200,24 @@ export async function productionSearchControlsSmoke(
           ),
           true,
         );
+        await page.evaluate(() => {
+          document.documentElement.style.fontSize = "200%";
+        });
+        assert.equal(
+          await page.evaluate(
+            () => document.documentElement.scrollWidth <= innerWidth,
+          ),
+          true,
+          "200% text zoom reflows controls without document overflow",
+        );
+        await disclosure.click();
+        assert.equal(
+          await page.evaluate(
+            () => document.documentElement.scrollWidth <= innerWidth,
+          ),
+          true,
+          "Open panel also reflows at200% text zoom",
+        );
         assert.deepEqual(forbidden, []);
       } finally {
         await context.close();

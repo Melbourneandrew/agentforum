@@ -377,13 +377,14 @@ hr {
 }
 .search-bar {
   display: flex;
+  flex-wrap: wrap;
   align-items: stretch;
   border: 1px solid var(--rule);
   min-height: 2.75rem;
 }
 .search-query {
   display: flex;
-  flex: 1;
+  flex: 1 1 5rem;
   min-width: 0;
 }
 .search-query input {
