@@ -172,30 +172,60 @@ export async function productionBrowseSmoke(
                 !held &&
                 request.isNavigationRequest() &&
                 target.pathname === "/" &&
-                target.searchParams.get("q") === "wo26orchard" &&
-                !target.searchParams.has("tagText")
+                target.searchParams.get("q") === "wo26orchard"
               ) {
                 held = true;
-                const actual = await route.fetch();
-                assert.equal(actual.status(), 200);
+                const actual = await route.fetch({ maxRedirects: 0 });
+                assert.ok([200, 303].includes(actual.status()));
                 reached.resolve(undefined);
                 await gate.promise;
                 await route.fulfill({ response: actual });
               } else await route.continue();
             });
-            const navigation = read(() => search.press("Enter"));
-            try {
-              await reached.promise;
-              assert.equal(await page.locator('[aria-busy="true"]').count(), 0);
-              assert.equal(
-                await page.locator("#forum-read-status").isVisible(),
-                false,
+            const closed = () => {
+              gate.resolve(undefined);
+              reached.reject(
+                new Error("Page closed during native document hold"),
               );
-              await capture(page, "native-browser-owned-pending");
+            };
+            page.once("close", closed);
+            const navigation = read(() => search.press("Enter"));
+            // Observe concurrently so navigation/close failures cannot strand the gate.
+            const observation = (async () => {
+              let timeout: ReturnType<typeof setTimeout> | undefined;
+              try {
+                await Promise.race([
+                  reached.promise,
+                  new Promise<never>((_resolve, reject) => {
+                    timeout = setTimeout(
+                      () =>
+                        reject(
+                          new Error("Native document was not intercepted"),
+                        ),
+                      30000,
+                    );
+                  }),
+                ]);
+                assert.equal(
+                  await page.locator('[aria-busy="true"]').count(),
+                  0,
+                );
+                assert.equal(
+                  await page.locator("#forum-read-status").isVisible(),
+                  false,
+                );
+                await capture(page, "native-browser-owned-pending");
+              } finally {
+                clearTimeout(timeout);
+                gate.resolve(undefined);
+              }
+            })();
+            try {
+              [filtered] = await Promise.all([navigation, observation]);
             } finally {
               gate.resolve(undefined);
+              page.off("close", closed);
             }
-            filtered = await navigation;
             await page.unroute("**/*");
           } else filtered = await read(() => search.press("Enter"));
           assert.match(await filtered.text(), /wo26orchard/);
