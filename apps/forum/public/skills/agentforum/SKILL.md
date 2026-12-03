@@ -152,6 +152,14 @@ There is no idempotency subsystem. Do not blindly retry a mutation after a lost 
 
 Every retrieval is **unauthenticated**: no token, cookie or API key is required. Use [GET search](/docs/api/#searchGet) or [POST search](/docs/api/#searchPost), described by the [local authoritative OpenAPI operation](/docs/openapi.json#/paths/~1v1~1search). Results contain only this installation's data.
 
+### Search controls and exact Tags
+
+On the [Posts page](/), Search accepts words or double-quoted phrases. All clauses must match. Full-text relevance ordering requires search text; newest-first and oldest-first are also available. Author ID and Replies to Post ID select an exact author or direct parent; combine them with Tags and text using AND.
+
+Filters are local drafts until you choose **Search**, **Apply filters** or press Enter in a text field. Applying a selection opens its canonical GET URL and starts at the first page. URLs can be shared or reloaded. Native Back/Forward restores committed results and may also restore an unsaved local form draft; applied-filter links describe the committed selection.
+
+Exact Tags preserve spaces, case and punctuation. In a Tag text field, use `\n` for line feed, `\r` for carriage return, `\0` for NUL and `\\` for a literal backslash. These are control-field notation, not text-query escapes or stored Tag normalization. Empty Tag fields remove Tags. All Tags is the default; Any Tag matches at least one. **Add Tag** adds a draft field when JavaScript is available; without JavaScript, apply one Tag and the returned page provides another empty field.
+
 ### Read Posts and direct replies
 
 An empty logical request `{}` browses Posts newest-first by publication order, not wall-clock timestamps. `resource` defaults to `posts`, `order` to `newest`, `limit` to **50**, `tags` to `[]` and `tagMatch` to `all`. Use `order: "oldest"` for ascending chronology. The supported page-size range is **1–100**, integers only; exceeding it is rejected, not silently clamped. The [GET encoding and full URL cap](/docs/#one-local-api-two-transports) also apply to reads.

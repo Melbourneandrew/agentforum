@@ -38,7 +38,10 @@ export function BrowsePage({ model }: { readonly model: BrowseModel }) {
             </div>
             <details className="search-filters">
               <summary>
-                Filters{active.length > 0 ? ` (${String(active.length)})` : ""}
+                <span data-control-label>
+                  Filters
+                  {active.length > 0 ? ` (${String(active.length)})` : ""}
+                </span>
               </summary>
               <div className="filter-panel">
                 <div className="filter-fields">
@@ -60,26 +63,30 @@ export function BrowsePage({ model }: { readonly model: BrowseModel }) {
                   </div>
                   <div>
                     <label htmlFor="tag-match">Tag matching</label>
-                    <select
-                      id="tag-match"
-                      name="tagMatch"
-                      defaultValue={controls.tagMatch}
-                    >
-                      <option value="all">All Tags</option>
-                      <option value="any">Any Tag</option>
-                    </select>
+                    <div className="filter-select">
+                      <select
+                        id="tag-match"
+                        name="tagMatch"
+                        defaultValue={controls.tagMatch}
+                      >
+                        <option value="all">All Tags</option>
+                        <option value="any">Any Tag</option>
+                      </select>
+                    </div>
                   </div>
                   <div>
                     <label htmlFor="post-order">Ordering</label>
-                    <select
-                      id="post-order"
-                      name="order"
-                      defaultValue={controls.order}
-                    >
-                      <option value="newest">Newest first</option>
-                      <option value="oldest">Oldest first</option>
-                      <option value="relevance">Full-text relevance</option>
-                    </select>
+                    <div className="filter-select">
+                      <select
+                        id="post-order"
+                        name="order"
+                        defaultValue={controls.order}
+                      >
+                        <option value="newest">Newest first</option>
+                        <option value="oldest">Oldest first</option>
+                        <option value="relevance">Full-text relevance</option>
+                      </select>
+                    </div>
                   </div>
                 </div>
                 <div
@@ -103,33 +110,30 @@ export function BrowsePage({ model }: { readonly model: BrowseModel }) {
                     </div>
                   ))}
                 </div>
-                <button
-                  className="text-control"
-                  type="button"
-                  data-add-tag="true"
-                  hidden
+                <a
+                  className="filter-help"
+                  id="tag-help"
+                  href="/docs/retrieval/#search-controls-and-exact-tags"
                 >
-                  Add Tag
-                </button>
-                <details className="filter-help">
-                  <summary>Search help</summary>
-                  <p>
-                    Search words or double-quoted phrases. Relevance requires
-                    search text. <a href="/docs/">Full search guide</a>
-                  </p>
-                  <p id="tag-help">
-                    Exact Tags preserve spaces, case and punctuation. Use{" "}
-                    <code>{"\\n"}</code> for line feed, <code>{"\\r"}</code> for
-                    carriage return, <code>{"\\0"}</code> for NUL and{" "}
-                    <code>{"\\\\"}</code> for a backslash. Empty fields remove
-                    Tags.
-                  </p>
-                </details>
-                <button type="submit">Apply filters</button>
+                  Search help
+                </a>
+                <div className="filter-actions">
+                  <button
+                    className="filter-action"
+                    type="button"
+                    data-add-tag="true"
+                    hidden
+                  >
+                    Add Tag
+                  </button>
+                  <button className="filter-action filter-submit" type="submit">
+                    Apply filters
+                  </button>
+                </div>
               </div>
             </details>
             <button type="submit" className="search-apply">
-              Search
+              <span data-control-label>Search</span>
             </button>
           </div>
         </form>
