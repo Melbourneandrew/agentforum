@@ -1,3 +1,4 @@
+import { productionSearchControlsSmoke } from "./search-controls-smoke";
 import { productionObserverPresentationSmoke } from "./observer-presentation-smoke";
 import { productionCrawlerHeadSmoke } from "./crawler-head-smoke";
 import { readClient } from "../app/browsing/client-manifest";
@@ -530,6 +531,7 @@ try {
     assert.match(guideText, /not yet qualified/);
     assert.match(guideText, /provider: not-run/);
     await context.close();
+    await productionSearchControlsSmoke(browser, origin);
     await productionCrawlerHeadSmoke(browser, origin);
     await productionBrowseSmoke(browser, origin, (repliesOnly = false) => {
       const ddl = (command: string) => {
