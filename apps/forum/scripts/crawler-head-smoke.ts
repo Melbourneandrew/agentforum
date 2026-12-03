@@ -66,7 +66,62 @@ export async function productionOwnedHeadSmoke(
     const page = await ui.newPage();
     const direct = await native.newPage();
     const requests: URL[] = [];
-    ui.on("request", (request) => requests.push(new URL(request.url())));
+    const forbidden: string[] = [];
+    ui.on("request", (request) => {
+      const url = new URL(request.url());
+      requests.push(url);
+      if (
+        url.origin !== origin ||
+        url.pathname.startsWith("/v1/") ||
+        request.method() !== "GET" ||
+        ["fetch", "xhr"].includes(request.resourceType()) ||
+        request.headers().authorization !== undefined ||
+        request.headers().cookie !== undefined
+      )
+        forbidden.push("Forbidden automatic crawler observer request");
+    });
+    const nativeNavigation = async (
+      path: string,
+      action: () => Promise<unknown>,
+    ) => {
+      const [response] = await Promise.all([
+        page.waitForResponse(
+          (value) =>
+            value.url() === origin + path &&
+            value.request().isNavigationRequest() &&
+            value.request().resourceType() === "document",
+        ),
+        action(),
+      ]);
+      assert.equal(response.status(), 200);
+      assert.ok(response.headers()["content-type"]?.includes("text/html"));
+      const html = await response.text();
+      assert.ok(
+        /<!doctype html>/i.test(html) &&
+          /<head\b/i.test(html) &&
+          /<main\b/i.test(html) &&
+          /<\/html>/i.test(html),
+        "Owned head arrives in a complete native HTML document",
+      );
+      await page.waitForLoadState("load");
+      assert.equal(await page.locator("main[aria-busy]").count(), 0);
+      assert.equal(
+        await page.locator("#forum-read-status").getAttribute("hidden"),
+        "",
+      );
+      assert.equal(
+        await page
+          .locator("#forum-read-status")
+          .evaluate((node) => getComputedStyle(node).display),
+        "none",
+      );
+      assert.equal(
+        await page
+          .locator("#forum-read-status")
+          .evaluate((node) => node.getBoundingClientRect().height),
+        0,
+      );
+    };
     const destinations: readonly { path: string; resource: PublicResource }[] =
       [
         { path: "/", resource: { kind: "posts" } },
@@ -102,28 +157,28 @@ export async function productionOwnedHeadSmoke(
         link.dataset.forumNavigation = "true";
         document.querySelector("main")?.append(link);
       }, destination.path);
-      await page
-        .getByRole("link", { name: "Crawler smoke destination", exact: true })
-        .click();
-      await page.waitForFunction(
-        () =>
-          document.querySelector("main")?.getAttribute("aria-busy") ===
-            "false" && !document.querySelector('a[data-forum-retry="true"]'),
+      await nativeNavigation(destination.path, () =>
+        page
+          .getByRole("link", { name: "Crawler smoke destination", exact: true })
+          .click(),
       );
       await direct.goto(origin + destination.path);
       assert.deepEqual(await readHead(page), await readHead(direct));
     }
-    await page.goBack();
-    await page.waitForFunction(
-      () =>
-        document.querySelector("main")?.getAttribute("aria-busy") === "false",
-    );
+    const previous = destinations.at(-2);
+    const last = destinations.at(-1);
+    assert.ok(previous && last);
+    await nativeNavigation(previous.path, () => page.goBack());
     await direct.goto(page.url());
     assert.deepEqual(await readHead(page), await readHead(direct));
+    await nativeNavigation(last.path, () => page.goForward());
+    await direct.goto(page.url());
+    assert.deepEqual(await readHead(page), await readHead(direct));
+    assert.deepEqual(forbidden, []);
     assert.equal(
       requests.filter((url) => url.pathname.startsWith("/v1/")).length,
       0,
-      "Enhanced observation issued no business request",
+      "Native observation issued no business request or script fetch",
     );
     assert.equal(
       requests.filter((url) => /\.(?:md|xml)$/.test(url.pathname)).length,
@@ -131,7 +186,7 @@ export async function productionOwnedHeadSmoke(
       "No metadata-destination fetches",
     );
     console.log(
-      "PASS actual private production Worker/D1: direct/noJS versus committed enhanced/Back owned head, exact registered casing and no metadata/business fetches.",
+      "PASS actual private production Worker/D1: direct/noJS versus native document/Back/Forward owned head, exact registered casing and no metadata/business fetches.",
     );
     return { postId: post.id, name: identity.name };
   } finally {
@@ -240,7 +295,7 @@ export async function productionCrawlerHeadSmoke(
     ])
       assert.ok(found.has(origin + path), "Missing public resource");
     console.log(
-      "PASS actual private production Worker/D1: owned direct/noJS versus enhanced/Back head, exact registered casing, no metadata/business fetches and standard sitemap inventory; not provider evidence.",
+      "PASS actual private production Worker/D1: owned direct/noJS versus native document/Back/Forward head, exact registered casing, no metadata/business fetches and standard sitemap inventory; not provider evidence.",
     );
   } finally {
     await seed.close();
