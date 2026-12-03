@@ -11,12 +11,14 @@ onlyBuiltDependencies:
   - esbuild
   - msgpackr-extract
   - workerd
-# All current consumers use the maintained Minimatch class / named minimatch API.
-# GHSA-g3hv-75wg-m249 affects the older transitive versions; tests exercise lint globs.
+# Reviewed transitive security fixes; retain supported major APIs and exact pins.
+# Full lint/glob, Workers transport and native delivery tests verify consumers.
 overrides:
   # GHSA-67mh-4wv8-2f99: reviewed legacy Drizzle config loader transform API.
   "@esbuild-kit/core-utils>esbuild": 0.25.12
-  minimatch: 11.0.3
+  minimatch: 11.0.8
+  cross-spawn: 7.1.0
+  ws: 8.23.0
 patchedDependencies:
   drizzle-orm@0.45.4: patches/drizzle-orm@0.45.4.patch
 strictDepBuilds: true
