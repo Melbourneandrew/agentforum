@@ -55,7 +55,7 @@ const secure = (
           response.headers.get("Content-Type") ?? "",
         )
         ? `default-src 'none'; style-src 'self'; img-src 'self'; script-src '${readClient.integrity}'; script-src-attr 'none'; connect-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; font-src 'self'`
-        : "default-src 'none'; style-src 'self'; img-src 'self'; script-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; font-src 'self'",
+        : `default-src 'none'; style-src 'self'; img-src 'self'; script-src 'none'; base-uri 'none'; form-action '${dynamic && /^text\/html(?:\s*;|$)/i.test(response.headers.get("Content-Type") ?? "") ? "self" : "none"}'; frame-ancestors 'none'; font-src 'self'`,
     );
   return result;
 };

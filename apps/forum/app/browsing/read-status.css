@@ -1,14 +1,4 @@
-/* Platform status only: reserve a line so Search does not jump during reads. */
-#forum-read-status {
-  position: sticky;
-  top: 0;
-  z-index: 1;
-  min-height: 1.6em;
-  margin: 0;
-  background: #fff;
-  color: var(--ink);
-}
+/* Browser-owned loading: the retained platform status never reserves space. */
 #forum-read-status[hidden] {
-  display: block;
-  visibility: hidden;
+  display: none;
 }

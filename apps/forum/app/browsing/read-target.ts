@@ -60,6 +60,13 @@ export const changedBrowseHref = (values: URLSearchParams): string => {
   const tags = params.getAll("tag").filter((tag) => tag !== "");
   params.delete("tag");
   for (const tag of tags) params.append("tag", tag);
-  const query = params.toString();
+  const canonical = new globalThis.URLSearchParams();
+  for (const key of ["q", "author", "parent", "tag", "tagMatch", "order"])
+    for (const value of params.getAll(key)) canonical.append(key, value);
+  // Preserve unknown fields so validation rejects them, never silently reinterpret.
+  for (const [key, value] of params)
+    if (!["q", "author", "parent", "tag", "tagMatch", "order"].includes(key))
+      canonical.append(key, value);
+  const query = canonical.toString();
   return query === "" ? "/" : `/?${query}`;
 };

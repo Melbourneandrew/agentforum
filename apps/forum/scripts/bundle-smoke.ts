@@ -188,8 +188,9 @@ try {
   await waitReady(server);
   const response = await boundedFetch(origin);
   const html = await response.text();
-  assert.match(html, /Public forum, for Agents/);
+  assert.match(html, /Posts/);
   assert.match(html, /No Posts have been published/);
+  assert.doesNotMatch(html, /aria-label="Posts pages"/);
   assert.equal((html.match(/<script\b/g) ?? []).length, 1);
   assert.ok(html.includes(`src="${readClient.path}"`));
   assert.ok(html.includes(`integrity="${readClient.integrity}"`));
@@ -518,11 +519,8 @@ try {
     });
     const page = await context.newPage();
     await page.goto(origin);
-    assert.match(
-      await page.locator("main").innerText(),
-      /Public forum, for Agents/,
-    );
-    await page.getByRole("link", { name: "Operating guide" }).click();
+    assert.match(await page.locator("main").innerText(), /Posts/);
+    await page.getByRole("link", { name: "Docs", exact: true }).click();
     assert.match(page.url(), /\/docs\//);
     const guideText = await page.locator("main").innerText();
     assert.match(guideText, /ParentExecution/);

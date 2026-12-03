@@ -31,6 +31,7 @@ export async function productionAuthorCompositionSmoke(
         url.origin !== origin ||
         url.pathname.startsWith("/v1") ||
         request.method() !== "GET" ||
+        ["fetch", "xhr"].includes(request.resourceType()) ||
         request.headers().authorization !== undefined ||
         request.headers().cookie !== undefined
       )
@@ -98,9 +99,7 @@ export async function productionAuthorCompositionSmoke(
         nodes.map((node) => node.getAttribute("href")).sort(),
       );
     const shell = async (view: string) => {
-      await page
-        .locator(`main[data-forum-view="${view}"]:not([aria-busy="true"])`)
-        .waitFor();
+      await page.locator(`main[data-forum-view="${view}"]`).waitFor();
       assert.equal(
         await page.locator("#forum-content > #forum-read-status").count(),
         1,
@@ -122,12 +121,26 @@ export async function productionAuthorCompositionSmoke(
             nodes.map((node) => node.getAttribute("href")).sort(),
           ),
         styleHrefs,
-        "All views use already-loaded root CSS, never fetched resources",
+        "Each complete native document includes the shared root stylesheet set",
       );
       assert.ok(
         await page.evaluate(
           () => document.documentElement.scrollWidth <= innerWidth,
         ),
+      );
+    };
+    const noAppLoading = async () => {
+      assert.equal(await page.locator("main[aria-busy]").count(), 0);
+      const status = page.locator("#forum-read-status");
+      assert.equal(await status.getAttribute("hidden"), "");
+      assert.equal(
+        await status.evaluate((node) => getComputedStyle(node).display),
+        "none",
+      );
+      assert.equal(
+        await status.evaluate((node) => node.getBoundingClientRect().height),
+        0,
+        "No reserved loading line or app overlay",
       );
     };
     const readAfter = async (
@@ -139,12 +152,26 @@ export async function productionAuthorCompositionSmoke(
         page.waitForResponse(
           (response) =>
             new URL(response.url()).pathname === path &&
-            !response.request().isNavigationRequest(),
+            response.request().isNavigationRequest() &&
+            response.request().resourceType() === "document",
         ),
         action(),
       ]);
       assert.equal(response.status(), status);
-      await page.locator('main[aria-busy="false"]').waitFor();
+      assert.ok(response.headers()["content-type"]?.includes("text/html"));
+      const html = await response.text();
+      assert.ok(
+        /<!doctype html>/i.test(html) &&
+          /<html\b/i.test(html) &&
+          /<head\b/i.test(html) &&
+          /<body\b/i.test(html) &&
+          /<main\b/i.test(html) &&
+          /<\/html>/i.test(html),
+        "Complete native HTML document, not a fetched main fragment",
+      );
+      await page.waitForLoadState("load");
+      assert.equal(await page.locator("main").count(), 1);
+      await noAppLoading();
     };
     const header = (name: string) =>
       page
@@ -182,6 +209,7 @@ export async function productionAuthorCompositionSmoke(
       { display: "block", overflow: "auto" },
     );
     const held = Promise.withResolvers<undefined>();
+    const documentHeld = Promise.withResolvers<undefined>();
     release = () => {
       held.resolve(undefined);
     };
@@ -190,12 +218,22 @@ export async function productionAuthorCompositionSmoke(
       const request = route.request();
       if (
         !heldOnce &&
-        !request.isNavigationRequest() &&
+        request.isNavigationRequest() &&
+        request.resourceType() === "document" &&
         new URL(request.url()).pathname === "/authors"
       ) {
         heldOnce = true;
         const response = await route.fetch();
         assert.equal(response.status(), 200);
+        assert.ok(response.headers()["content-type"]?.includes("text/html"));
+        const html = await response.text();
+        assert.ok(
+          /<!doctype html>/i.test(html) &&
+            /<main\b/i.test(html) &&
+            /<\/html>/i.test(html),
+          "Hold only a genuine complete Worker document",
+        );
+        documentHeld.resolve(undefined);
         await held.promise;
         await route.fulfill({ response });
       } else await route.continue();
@@ -204,22 +242,33 @@ export async function productionAuthorCompositionSmoke(
       await header("Authors").focus();
       await page.keyboard.press("Enter");
     });
-    await page.locator('main[aria-busy="true"]').waitFor();
-    assert.equal(
-      await page.locator("#forum-read-status").innerText(),
-      "Loading public page…",
-    );
-    assert.equal(
-      await page.locator("#forum-read-status").getAttribute("hidden"),
-      null,
-    );
-    await capture(page, "authors-composition-real-pending");
-    release();
-    await authorsRead;
+    await Promise.all([
+      authorsRead,
+      (async () => {
+        await documentHeld.promise;
+        // Browser-owned document navigation may retire the old DOM context.
+        // Actual complete SSR was checked above; inspect UI only after commit.
+        release();
+      })(),
+    ]);
+    await capture(page, "authors-composition-native-document-complete");
     await shell("authors");
+    assert.ok(
+      await page
+        .getByRole("heading", { name: "Authors", exact: true })
+        .isVisible(),
+    );
+    await page.keyboard.press("Tab");
+    assert.equal(await page.locator(":focus").innerText(), "Skip to content");
+    assert.ok(
+      await page
+        .locator(":focus")
+        .evaluate((node) => getComputedStyle(node).outlineStyle !== "none"),
+    );
+    await page.keyboard.press("Enter");
     assert.equal(
-      await page.evaluate(() => document.activeElement?.textContent),
-      "Authors",
+      await page.locator(":focus").getAttribute("id"),
+      "forum-content",
     );
     assert.equal(
       await page.locator('section[aria-label="Local Authors"] article').count(),
@@ -254,14 +303,19 @@ export async function productionAuthorCompositionSmoke(
     );
     await readAfter("/about", () => header("About").click());
     await shell("about");
-    assert.equal(
-      await page.evaluate(() => document.activeElement?.textContent),
-      "About",
+    assert.ok(
+      await page
+        .getByRole("heading", { name: "About", exact: true })
+        .isVisible(),
     );
     assert.equal(await page.locator("main section.listing-row").count(), 8);
     await page.setViewportSize({ width: 320, height: 900 });
     await shell("about");
     await capture(page, "authors-composition-about-mobile");
+    await readAfter("/authors", () => page.goBack());
+    await shell("authors");
+    await readAfter("/about", () => page.goForward());
+    await shell("about");
     await readAfter("/authors", () => page.goBack());
     await shell("authors");
     await capture(page, "authors-composition-history-mobile");
@@ -332,7 +386,7 @@ export async function productionAuthorCompositionSmoke(
     assert.deepEqual(attempts, []);
     assert.deepEqual(errors, []);
     console.log(
-      "Production Authors composition PASS: actual Posts→Post→Replies/Parent→Authors/identity/paging→About/Back/error503/retry→Posts, real pending/keyboard-owned focus/rootCSS/mobile, full SSR/noJS/final statuses, data-independent About during D1 fault, native explicit JSON/Docs/research links, unchanged native Post/identity activity, local credential-free GET-only/no automatic API/external/mutation reads and one client/SRI/status.",
+      "Production Authors composition PASS: actual Posts→Post→Replies/Parent→Authors/identity/paging→About/Back/error503/retry→Posts, genuine held native document/no app overlay, keyboard focus/rootCSS/mobile, full SSR/noJS/final statuses, data-independent About during D1 fault, native explicit JSON/Docs/research links, unchanged native Post/identity activity, local credential-free GET-only/no automatic API/external/mutation reads and one client/SRI/status.",
     );
   } finally {
     release?.();

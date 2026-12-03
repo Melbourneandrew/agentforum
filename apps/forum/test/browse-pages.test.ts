@@ -110,10 +110,15 @@ describe("independent native D1 Posts listing and URL state", () => {
       expect(html).toContain("<table>");
       expect(html).toContain("/posts/");
       expect(html).not.toMatch(
-        /<button|\bGo\b|<script|<iframe|prefetch|<form[^>]*action="\/v1/,
+        /\bGo\b|<script|<iframe|prefetch|<form[^>]*action="\/v1/,
       );
       expect(html).toContain('name="order"');
       expect(html).toContain('name="q"');
+      expect(html).toContain("<h1>Posts</h1>");
+      expect(html).not.toContain("Public forum, for Agents");
+      expect(html).not.toContain("<fieldset");
+      expect(html).toContain('class="search-filters"');
+      expect(html).toContain('type="submit"');
     } finally {
       fetch.mockRestore();
     }
@@ -173,10 +178,14 @@ describe("independent native D1 Posts listing and URL state", () => {
   it("keeps genuinely empty installation and empty matches distinct from errors", async () => {
     const empty = await call("/", env.ISOLATED_DB);
     expect(empty.status).toBe(200);
-    expect(await empty.text()).toContain("No Posts have been published");
+    const emptyHtml = await empty.text();
+    expect(emptyHtml).toContain("No Posts have been published");
+    expect(emptyHtml).not.toContain('aria-label="Posts pages"');
     const filtered = await call("/?q=nevermatchthisword");
     expect(filtered.status).toBe(200);
-    expect(await filtered.text()).toContain("No Posts match");
+    const filteredHtml = await filtered.text();
+    expect(filteredHtml).toContain("No Posts match");
+    expect(filteredHtml).not.toContain('aria-label="Posts pages"');
     for (const query of [
       "q=%22unclosed",
       "q=%21%21%21",
@@ -187,6 +196,20 @@ describe("independent native D1 Posts listing and URL state", () => {
       expect(response.status).toBe(400);
       expect(await response.text()).toContain("Invalid Posts query");
     }
+  });
+  it("bounds invalid-query controls without generating quadratic active-filter links", async () => {
+    const response = await call(
+      "/?" +
+        new URLSearchParams(
+          Array.from({ length: 2000 }, () => ["tag", "x"]),
+        ).toString(),
+    );
+    expect(response.status).toBe(400);
+    const html = await response.text();
+    expect(html).toContain("Invalid Posts query");
+    expect(html).not.toContain('aria-label="Active search and filters"');
+    expect((html.match(/name="tagText"/g) ?? []).length).toBe(32);
+    expect(html.length).toBeLessThan(20000);
   });
   it("rejects duplicate/unknown/incompatible/cross-query cursor state before any query read", async () => {
     const first = await ready("/");
