@@ -272,17 +272,8 @@ export async function productionPostCompositionSmoke(
       firstRead,
       (async () => {
         await documentHeld.promise;
-        assert.equal(
-          await page.locator('main[data-forum-view="posts"]').count(),
-          1,
-          "Original complete page stays readable while the browser waits",
-        );
-        assert.equal(
-          await page.getByRole("heading", { level: 1 }).innerText(),
-          "Posts",
-        );
-        await noAppLoading();
-        // Capture only after release: screenshot waits for native navigation.
+        // Browser-owned document navigation may retire the old DOM context.
+        // Actual complete SSR was checked above; inspect UI only after commit.
         release();
       })(),
     ]);

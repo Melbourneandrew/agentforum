@@ -64,14 +64,29 @@ export async function productionTagSmoke(
             attempts.push("Forbidden observer request");
         });
         const page = await context.newPage();
-        const check = async (tag: string, oldest = false, offset = 0) => {
+        const check = async (
+          tag: string,
+          oldest = false,
+          offset = 0,
+          draftTag = tag,
+        ) => {
           assert.deepEqual(new URL(page.url()).searchParams.getAll("tag"), [
             tag,
           ]);
           assert.equal(new URL(page.url()).searchParams.has("tagText"), false);
           assert.equal(
             await page.getByLabel("Tag 1", { exact: true }).inputValue(),
-            encodeTagControl(tag),
+            encodeTagControl(draftTag),
+          );
+          assert.equal(
+            await page
+              .getByRole("link", {
+                name: "Remove Tag: " + encodeTagControl(tag),
+                exact: true,
+              })
+              .count(),
+            1,
+            "Applied chip reflects committed URL, independently of local drafts",
           );
           assert.deepEqual(
             await page
@@ -131,7 +146,9 @@ export async function productionTagSmoke(
           await check(edited, true);
           await page.goBack();
           await page.waitForLoadState("networkidle");
-          await check(tag, true);
+          // Native Back restores the edited local form draft, not a new commit.
+          // URL, applied chip and SSR result identities still describe the old Tag.
+          await check(tag, true, 0, edited);
           await read(() =>
             page.getByRole("link", { name: "Next", exact: true }).click(),
           );

@@ -246,13 +246,8 @@ export async function productionAuthorCompositionSmoke(
       authorsRead,
       (async () => {
         await documentHeld.promise;
-        assert.equal(
-          await page.locator('main[data-forum-view="post"]').count(),
-          1,
-          "Original complete Post remains while native document is held",
-        );
-        await noAppLoading();
-        // Capture only after release: screenshot waits for native navigation.
+        // Browser-owned document navigation may retire the old DOM context.
+        // Actual complete SSR was checked above; inspect UI only after commit.
         release();
       })(),
     ]);

@@ -2,7 +2,8 @@
 import assert from "node:assert/strict";
 import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { Schema } from "effect";
+import { Effect, Schema } from "effect";
+import { decodeCursor, encodeCursor } from "../src/api/query";
 import type { APIResponse, Browser, Page, Response } from "playwright";
 import { RegistrationResult, PostResult } from "../src/api/contracts.js";
 import { productionReadSecuritySmoke } from "./read-security-smoke";
@@ -152,6 +153,29 @@ export async function productionBrowseSmoke(
             });
             return result;
           };
+          if (javaScriptEnabled && width === 1280) {
+            await page.locator(".search-filters > summary").click();
+            await page
+              .getByRole("button", { name: "Add Tag", exact: true })
+              .click();
+            await page
+              .getByLabel("Tag 2", { exact: true })
+              .fill("local-only-draft");
+            await search.dispatchEvent("keydown", {
+              key: "Escape",
+              isComposing: true,
+            });
+            assert.equal(
+              await page.locator(".search-filters").getAttribute("open"),
+              "",
+            );
+            await page.getByLabel("Tag 2", { exact: true }).fill("");
+            await search.press("Escape");
+            assert.equal(
+              await page.locator(".search-filters").getAttribute("open"),
+              null,
+            );
+          }
           await search.fill("wo26orchard");
           await page.waitForTimeout(400);
           assert.equal(
@@ -168,6 +192,13 @@ export async function productionBrowseSmoke(
             await page.route("**/*", async (route) => {
               const request = route.request();
               const target = new URL(request.url());
+              if (request.isNavigationRequest())
+                console.log(
+                  "native_probe_request",
+                  request.method(),
+                  target.pathname,
+                  [...target.searchParams.keys()].join(","),
+                );
               if (
                 !held &&
                 request.isNavigationRequest() &&
@@ -175,7 +206,9 @@ export async function productionBrowseSmoke(
                 target.searchParams.get("q") === "wo26orchard"
               ) {
                 held = true;
+                console.log("native_probe_route_entered");
                 const actual = await route.fetch({ maxRedirects: 0 });
+                console.log("native_probe_actual_status", actual.status());
                 assert.ok([200, 303].includes(actual.status()));
                 reached.resolve(undefined);
                 await gate.promise;
@@ -202,17 +235,10 @@ export async function productionBrowseSmoke(
                     }, 30000);
                   }),
                 ]);
-                assert.equal(
-                  await page.locator('[aria-busy="true"]').count(),
-                  0,
-                );
-                assert.equal(
-                  await page.locator("#forum-read-status").isVisible(),
-                  false,
-                );
-                // Screenshots wait for document navigation; capture after releasing
-                // this genuine response rather than deadlocking the pending read.
-                console.log("native_document_pending_no_app_overlay_observed");
+                // Native navigation can retire the old execution context before
+                // commit. Do not issue DOM actions while its real response is held.
+                // Ready-page no-overlay assertions run before and after this read.
+                console.log("native_document_response_held_browser_owned");
               } finally {
                 clearTimeout(timeout);
                 gate.resolve(undefined);
@@ -274,6 +300,51 @@ export async function productionBrowseSmoke(
           await capture(
             page,
             `native-filters-${String(width)}-${javaScriptEnabled ? "js" : "nojs"}`,
+          );
+          const nextHref = await page
+            .getByRole("link", { name: "Next", exact: true })
+            .getAttribute("href");
+          assert.ok(nextHref);
+          const beyond = new URL(nextHref, origin);
+          const token = beyond.searchParams.get("pageCursor");
+          assert.ok(token);
+          const cursor = await Effect.runPromise(decodeCursor(token));
+          assert.ok(
+            cursor.resource === "posts" &&
+              cursor.purpose === "page" &&
+              cursor.order === "oldest",
+          );
+          beyond.searchParams.set(
+            "pageCursor",
+            await Effect.runPromise(
+              encodeCursor({
+                ...cursor,
+                boundary: {
+                  ...cursor.boundary,
+                  sequence: "9223372036854775807",
+                },
+              }),
+            ),
+          );
+          beyond.searchParams.delete("previous");
+          await read(() => page.goto(beyond.href));
+          assert.equal(
+            await page.locator("tbody tr").count(),
+            0,
+            "Valid out-of-range cursor is an empty page, not a 400",
+          );
+          assert.equal(
+            await page.getByRole("link", { name: "Next", exact: true }).count(),
+            0,
+          );
+          await read(() =>
+            page.getByRole("link", { name: "First page", exact: true }).click(),
+          );
+          assert.deepEqual(
+            await page
+              .locator("tbody tr > td:first-child > code")
+              .allTextContents(),
+            ids.slice(0, 10),
           );
           await read(() =>
             page.getByRole("link", { name: "Next", exact: true }).click(),
@@ -363,6 +434,15 @@ export async function productionBrowseSmoke(
             await page.locator("main").innerText(),
             /Invalid Posts query/,
           );
+          await search.fill("wo26orchard");
+          await read(() => search.press("Enter"));
+          assert.equal(
+            await page.locator("tbody tr").count(),
+            10,
+            "Native same-origin corrective form works on trusted SSR400 with scripts disabled",
+          );
+          await search.fill('"unclosed');
+          await read(() => search.press("Enter"), 400);
           await read(() =>
             page.getByRole("link", { name: "Try again", exact: true }).click(),
           );

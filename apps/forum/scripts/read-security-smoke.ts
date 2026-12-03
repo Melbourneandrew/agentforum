@@ -14,9 +14,11 @@ export async function productionReadSecuritySmoke(
   const tampered = await browser.newContext({ ignoreHTTPSErrors: true });
   try {
     const attempts: string[] = [];
+    const transfers: string[] = [];
     await context.route("**/*", async (route) => {
       const request = route.request();
       const url = new URL(request.url());
+      transfers.push(url.pathname);
       if (
         url.origin !== origin ||
         url.pathname.startsWith("/v1") ||
@@ -63,6 +65,15 @@ export async function productionReadSecuritySmoke(
       });
     });
     await page.reload({ waitUntil: "networkidle" });
+    const blockedScripts = Promise.all(
+      ["/first-party/nonmanifest-probe.js", "/first-party/wrong-hash.js"].map(
+        (pathname) =>
+          page.waitForEvent("requestfailed", {
+            predicate: (request) =>
+              new URL(request.url()).pathname === pathname,
+          }),
+      ),
+    );
     await page.evaluate(() => {
       const inline = document.createElement("script");
       inline.textContent =
@@ -104,6 +115,20 @@ export async function productionReadSecuritySmoke(
         .count(),
       0,
     );
+    for (const request of await blockedScripts)
+      assert.equal(
+        request.failure()?.errorText,
+        "csp",
+        "Each external probe is blocked by Chromium CSP",
+      );
+    for (const pathname of [
+      "/first-party/nonmanifest-probe.js",
+      "/first-party/wrong-hash.js",
+    ])
+      assert.ok(
+        !transfers.includes(pathname),
+        "External probe never reaches the network route",
+      );
     // A forged Agent form never gains draft-control listeners; no input sends a read.
     await page.evaluate(() => {
       const container = document.createElement("section");
