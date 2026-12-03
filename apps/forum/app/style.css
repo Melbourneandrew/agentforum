@@ -410,6 +410,8 @@ hr {
   outline-offset: -3px;
 }
 .filter-panel {
+  max-height: min(65vh, 32rem);
+  overflow: auto;
   position: absolute;
   z-index: 2;
   right: 0;
@@ -473,6 +475,8 @@ hr {
     grid-template-columns: minmax(0, 1fr);
   }
   .filter-panel {
+    max-height: min(65vh, 32rem);
+    overflow: auto;
     max-height: 65vh;
     overflow: auto;
   }

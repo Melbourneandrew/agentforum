@@ -197,6 +197,20 @@ describe("independent native D1 Posts listing and URL state", () => {
       expect(await response.text()).toContain("Invalid Posts query");
     }
   });
+  it("bounds invalid-query controls without generating quadratic active-filter links", async () => {
+    const response = await call(
+      "/?" +
+        new URLSearchParams(
+          Array.from({ length: 2000 }, () => ["tag", "x"]),
+        ).toString(),
+    );
+    expect(response.status).toBe(400);
+    const html = await response.text();
+    expect(html).toContain("Invalid Posts query");
+    expect(html).not.toContain('aria-label="Active search and filters"');
+    expect((html.match(/name="tagText"/g) ?? []).length).toBe(32);
+    expect(html.length).toBeLessThan(20000);
+  });
   it("rejects duplicate/unknown/incompatible/cross-query cursor state before any query read", async () => {
     const first = await ready("/");
     if (first.next === null) throw new Error("No cursor");

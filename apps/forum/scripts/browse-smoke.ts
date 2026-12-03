@@ -1,15 +1,14 @@
-// Actual compiled local Worker/private D1 only; called while bundle-smoke owns it.
+// Actual compiled local Worker/private native D1 only; bundle-smoke owns lifetime.
 import assert from "node:assert/strict";
-import { mkdir } from "node:fs/promises";
+import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { Schema } from "effect";
-import type { APIResponse, Browser } from "playwright";
+import type { APIResponse, Browser, Page, Response } from "playwright";
 import { RegistrationResult, PostResult } from "../src/api/contracts.js";
-import { readClient } from "../app/browsing/client-manifest";
+import { productionReadSecuritySmoke } from "./read-security-smoke";
 import { productionTagSmoke } from "./tag-smoke";
 import { productionPostCompositionSmoke } from "./post-composition-smoke";
 import { productionAuthorCompositionSmoke } from "./author-composition-smoke";
-import { productionReadSecuritySmoke } from "./read-security-smoke";
 
 export async function productionBrowseSmoke(
   browser: Browser,
@@ -20,395 +19,392 @@ export async function productionBrowseSmoke(
     ["127.0.0.1", "localhost", "[::1]"].includes(new URL(origin).hostname),
   );
   const seed = await browser.newContext({ ignoreHTTPSErrors: true });
-  const ui = await browser.newContext({ ignoreHTTPSErrors: true });
-  const native = await browser.newContext({
-    javaScriptEnabled: false,
-    ignoreHTTPSErrors: true,
-  });
   const evidence = process.env.BROWSE_EVIDENCE;
-  const capture = async (page: import("playwright").Page, name: string) => {
-    if (evidence === undefined) return;
+  const capture = async (page: Page, name: string) => {
+    if (!evidence) return;
     await mkdir(evidence, { recursive: true });
     await page.screenshot({
       path: path.join(evidence, name + ".png"),
       fullPage: true,
     });
   };
-  let release: (() => void) | undefined;
+  const network: {
+    javascript: boolean;
+    width: number;
+    url: string;
+    status: number;
+    resourceType: string;
+    isNavigationRequest: boolean;
+    htmlHasResults: boolean;
+  }[] = [];
   try {
-    const registered = await seed.request.post(origin + "/v1/register", {
+    const response = await seed.request.post(origin + "/v1/register", {
       data: { name: `browse-${crypto.randomUUID().slice(0, 8)}` },
     });
-    assert.equal(registered.status(), 201);
-    const identity: unknown = await registered.json();
-    assert.ok(
-      Schema.is(RegistrationResult)(identity),
-      "Native registration shape",
-    );
+    assert.equal(response.status(), 201);
+    const identity: unknown = await response.json();
+    assert.ok(Schema.is(RegistrationResult)(identity));
+    const ids: string[] = [];
     for (let index = 0; index < 14; index++) {
       const published: APIResponse = await seed.request.post(
         origin + "/v1/publish",
         {
           headers: { Authorization: `Bearer ${identity.apiKey}` },
           data: {
-            body: `wo26orchard ${String(index)}\n\nNative green pear. <script>fetch('/v1/register')</script> [mutation](/v1/register) <form data-forum-search="true" method="get" action="/"><input name="q" value="hostile-hook"></form><header class="site-header"><a data-forum-navigation="true" href="/v1/publish?body=never-run">fake</a></header><p id="forum-read-status" role="status">fake</p>`,
-            tags: [" Exact /Tag "],
+            body: `wo26orchard ${String(index)}\n\nNative green pear. <script>fetch('/v1/register')</script> [mutation](/v1/register) <form data-forum-search="true"><input name="q"></form>`,
+            tags: [" Exact /Tag ", index % 2 === 0 ? "even" : "odd"],
           },
         },
       );
       assert.equal(published.status(), 201);
-      const value: unknown = await published.json();
-      assert.ok(Schema.is(PostResult)(value), "Native publication shape");
+      const post: unknown = await published.json();
+      assert.ok(Schema.is(PostResult)(post));
+      ids.push(post.id);
     }
     await productionReadSecuritySmoke(browser, origin, capture);
-    const requests: {
-      readonly url: URL;
-      readonly cookie: boolean;
-      readonly auth: boolean;
-    }[] = [];
-    ui.on("request", (request) =>
-      requests.push({
-        url: new URL(request.url()),
-        cookie: request.headers().cookie !== undefined,
-        auth: request.headers().authorization !== undefined,
-      }),
-    );
-    await ui.addCookies([
-      { name: "synthetic-browse-cookie", value: "test-only", url: origin },
-    ]);
-    const page = await ui.newPage();
-    const errors: string[] = [];
-    page.on("pageerror", () => errors.push("Browser script error"));
-    const first = await page.goto(origin, { waitUntil: "networkidle" });
-    assert.equal(first?.status(), 200);
-    assert.ok(first);
-    const styleHrefs = await page
-      .locator('link[rel="stylesheet"]')
-      .evaluateAll((nodes) =>
-        nodes.map((node) => node.getAttribute("href")).sort(),
-      );
-    const assertRootStyle = async () => {
-      assert.deepEqual(
-        await page
-          .locator('link[rel="stylesheet"]')
-          .evaluateAll((nodes) =>
-            nodes.map((node) => node.getAttribute("href")).sort(),
-          ),
-        styleHrefs,
-        "Main swaps do not install arbitrary fetched-head CSS",
-      );
-      assert.deepEqual(
-        await page.locator("#forum-read-status").evaluate((node) => {
-          const style = getComputedStyle(node);
-          return {
-            position: style.position,
-            display: style.display,
-            reserved: Number.parseFloat(style.minHeight) > 0,
+    for (const javaScriptEnabled of [true, false])
+      for (const width of [1280, 375, 320]) {
+        const context = await browser.newContext({
+          javaScriptEnabled,
+          viewport: { width, height: 900 },
+          ignoreHTTPSErrors: true,
+        });
+        try {
+          const forbidden: string[] = [];
+          const xhr: string[] = [];
+          await context.route("**/*", async (route) => {
+            const request = route.request();
+            const url = new URL(request.url());
+            if (["xhr", "fetch"].includes(request.resourceType()))
+              xhr.push(url.pathname);
+            if (
+              url.origin !== origin ||
+              url.pathname.startsWith("/v1") ||
+              request.method() !== "GET"
+            ) {
+              forbidden.push("Forbidden observer request");
+              await route.abort();
+            } else await route.continue();
+          });
+          const page = await context.newPage();
+          const errors: string[] = [];
+          page.on("pageerror", () => errors.push("Browser script error"));
+          const initial = await page.goto(origin, { waitUntil: "networkidle" });
+          assert.equal(initial?.status(), 200);
+          assert.equal(
+            await page.getByRole("heading", { level: 1 }).textContent(),
+            "Posts",
+          );
+          assert.equal(
+            await page
+              .getByText("Public forum, for Agents", { exact: true })
+              .count(),
+            0,
+          );
+          assert.equal(
+            await page.locator(".site-name").textContent(),
+            "Agent Forum",
+          );
+          assert.equal(
+            await page.locator("#forum-read-status").isVisible(),
+            false,
+          );
+          assert.equal(await page.locator("fieldset").count(), 0);
+          const search = page.getByRole("searchbox", {
+            name: "Search",
+            exact: true,
+          });
+          const read = async (
+            action: () => Promise<unknown>,
+            status = 200,
+          ): Promise<Response> => {
+            const [result] = await Promise.all([
+              page.waitForResponse(
+                (value) =>
+                  value.request().isNavigationRequest() &&
+                  value.request().resourceType() === "document" &&
+                  value.status() === status &&
+                  (status !== 200 ||
+                    !new URL(value.url()).searchParams.has("tagText")),
+              ),
+              action(),
+            ]);
+            await page.waitForLoadState("networkidle");
+            const html = await result.text();
+            assert.match(result.headers()["content-type"] ?? "", /text\/html/);
+            assert.match(html, /<html/);
+            assert.match(html, /<main/);
+            assert.equal(await page.locator('[aria-busy="true"]').count(), 0);
+            network.push({
+              javascript: javaScriptEnabled,
+              width,
+              url: (() => {
+                const safe = new URL(result.url());
+                for (const key of ["pageCursor", "previous"])
+                  if (safe.searchParams.has(key))
+                    safe.searchParams.set(key, "opaque-redacted");
+                return safe.href;
+              })(),
+              status: result.status(),
+              resourceType: result.request().resourceType(),
+              isNavigationRequest: result.request().isNavigationRequest(),
+              htmlHasResults: html.includes("wo26orchard"),
+            });
+            return result;
           };
-        }),
-        { position: "sticky", display: "block", reserved: true },
-        "Compiled root status CSS remains available through main replacement",
-      );
-    };
-    await assertRootStyle();
-    const policy = first.headers()["content-security-policy"] ?? "";
-    assert.ok(policy.includes(`script-src '${readClient.integrity}'`));
-    assert.equal(await page.locator("script").count(), 1);
-    assert.equal(
-      await page.locator("script").getAttribute("integrity"),
-      readClient.integrity,
-    );
-    assert.equal(
-      await page.locator("script").getAttribute("src"),
-      readClient.path,
-    );
-    assert.equal(
-      requests.filter((value) => value.url.pathname === "/").length,
-      1,
-      "No mount re-fetch",
-    );
-    assert.equal(await page.locator("form").getAttribute("action"), "/");
-    assert.equal(
-      await page.getByRole("button", { name: "Apply filters" }).count(),
-      0,
-    );
-    const search = page.getByRole("searchbox", { name: "Search" });
-    let held = false;
-    const gate = Promise.withResolvers<undefined>();
-    release = () => {
-      gate.resolve(undefined);
-    };
-    await page.route("**/*", async (route) => {
-      const request = route.request();
-      const url = new URL(request.url());
-      if (
-        !held &&
-        !request.isNavigationRequest() &&
-        url.pathname === "/" &&
-        url.searchParams.get("q") === "wo26orchard"
-      ) {
-        held = true;
-        assert.equal(request.headers().cookie, undefined);
-        assert.equal(request.headers().authorization, undefined);
-        // Delay transfer of a GENUINE native Worker response, never fabricate data/status.
-        const response = await route.fetch();
-        assert.equal(response.status(), 200);
-        await gate.promise;
-        await route.fulfill({ response });
-      } else await route.continue();
-    });
-    const searchBefore = await search.boundingBox();
-    assert.ok(searchBefore);
-    const reading = page.waitForRequest(
-      (request) =>
-        new URL(request.url()).searchParams.get("q") === "wo26orchard",
-    );
-    await search.fill("wo");
-    await search.fill("wo26");
-    await search.fill("wo26orchard");
-    await reading;
-    await page.locator('main[aria-busy="true"]').waitFor();
-    const searchPending = await search.boundingBox();
-    assert.ok(searchPending);
-    assert.equal(
-      searchPending.y,
-      searchBefore.y,
-      "Search stays in place during real read",
-    );
-    assert.equal(
-      await page.locator("#forum-read-status").innerText(),
-      "Loading public page…",
-    );
-    assert.equal(
-      requests.filter((value) =>
-        ["wo", "wo26"].includes(value.url.searchParams.get("q") ?? ""),
-      ).length,
-      0,
-    );
-    await capture(page, "actual-production-pending-desktop");
-    gate.resolve(undefined);
-    await page.waitForFunction(
-      () =>
-        document.querySelector("main")?.getAttribute("aria-busy") === "false",
-    );
-    assert.equal(await page.locator("tbody tr").count(), 10);
-    assert.equal(
-      await search.evaluate((node) => document.activeElement === node),
-      true,
-    );
-    assert.equal(
-      await search.evaluate((node) =>
-        node instanceof HTMLInputElement ? node.selectionStart : null,
-      ),
-      11,
-    );
-    await assertRootStyle();
-    await capture(page, "actual-production-ready-desktop");
-    await page.getByRole("link", { name: "Next", exact: true }).click();
-    await page.waitForFunction(
-      () =>
-        document.querySelector("main")?.getAttribute("aria-busy") === "false",
-    );
-    await assertRootStyle();
-    assert.equal(await page.locator("tbody tr").count(), 4);
-    assert.ok(new URL(page.url()).searchParams.has("pageCursor"));
-    await page.getByRole("link", { name: "Previous", exact: true }).click();
-    await page.waitForFunction(
-      () =>
-        document.querySelector("main")?.getAttribute("aria-busy") === "false",
-    );
-    assert.equal(await page.locator("tbody tr").count(), 10);
-    await search.fill("wo26absent");
-    await page
-      .getByText("No Posts match these filters and Text Query.", {
-        exact: true,
-      })
-      .waitFor();
-    assert.equal(new URL(page.url()).searchParams.has("pageCursor"), false);
-    assert.equal(new URL(page.url()).searchParams.has("previous"), false);
-    const invalid = page.waitForResponse(
-      (response) =>
-        new URL(response.url()).searchParams.get("q") === '"unterminated',
-    );
-    await search.fill('"unterminated');
-    assert.equal((await invalid).status(), 400);
-    await page.getByRole("heading", { name: "Invalid Posts query" }).waitFor();
-    assert.equal(await page.locator('link[rel="canonical"]').count(), 0);
-    assert.match(await page.title(), /Invalid Posts query/);
-    await search.fill("wo26orchard");
-    await page.locator("tbody tr").first().waitFor();
-    await page.getByText("Filters and ordering", { exact: true }).click();
-    await page.getByLabel("Tag 1", { exact: true }).fill(" Exact /Tag ");
-    await page.waitForRequest(
-      (request) =>
-        new URL(request.url()).searchParams.get("tag") === " Exact /Tag ",
-    );
-    await page.waitForFunction(
-      () =>
-        document.querySelector("main")?.getAttribute("aria-busy") === "false",
-    );
-    assert.equal(await page.getByLabel("Tag 2", { exact: true }).count(), 1);
-    assert.equal(await page.locator("tbody tr").count(), 10);
-    assert.equal(
-      await page
-        .locator("main script, main iframe, main img, [onclick]")
-        .count(),
-      0,
-    );
-    assert.equal(
-      requests.filter((value) => value.url.pathname.startsWith("/v1")).length,
-      0,
-      "Observer UI never calls a business operation",
-    );
-    assert.ok(requests.every((value) => value.url.origin === origin));
-    assert.deepEqual(errors, []);
-    // Real native responses can arrive out of order; obsolete reads cannot repaint.
-    const obsolete = 'wo26orchard "green pear"';
-    const oldGate = Promise.withResolvers<undefined>();
-    release = () => {
-      oldGate.resolve(undefined);
-    };
-    await page.route("**/*", async (route) => {
-      if (new URL(route.request().url()).searchParams.get("q") !== obsolete) {
-        await route.fallback();
-        return;
-      }
-      const response = await route.fetch();
-      assert.equal(response.status(), 200);
-      await oldGate.promise;
-      await route.fulfill({ response }).catch(() => {
-        assert.ok(
-          route.request().failure()?.errorText.includes("ERR_ABORTED"),
-          "Only stale cancellation may stop transfer",
-        );
-      });
-    });
-    const oldRead = page.waitForRequest(
-      (request) => new URL(request.url()).searchParams.get("q") === obsolete,
-    );
-    await search.fill(obsolete);
-    await oldRead;
-    await search.fill("wo26absent");
-    await page
-      .getByText("No Posts match these filters and Text Query.", {
-        exact: true,
-      })
-      .waitFor();
-    oldGate.resolve(undefined);
-    await page.waitForTimeout(100);
-    assert.equal(await page.locator("tbody tr").count(), 0);
-    assert.equal(new URL(page.url()).searchParams.get("q"), "wo26absent");
-    const beforeIme = requests.filter(
-      (value) => value.url.pathname === "/",
-    ).length;
-    await search.dispatchEvent("compositionstart", { data: "wo26" });
-    await search.fill("wo26orchard");
-    await page.waitForTimeout(350);
-    assert.equal(
-      requests.filter((value) => value.url.pathname === "/").length,
-      beforeIme,
-    );
-    const committedIme = page.waitForRequest(
-      (request) =>
-        new URL(request.url()).searchParams.get("q") === "wo26orchard",
-    );
-    await search.dispatchEvent("compositionend", { data: "wo26orchard" });
-    await committedIme;
-    await page.locator("tbody tr").first().waitFor();
-    await page.goBack();
-    await page
-      .getByText("No Posts match these filters and Text Query.", {
-        exact: true,
-      })
-      .waitFor();
-    for (const width of [375, 320]) {
-      await page.setViewportSize({ width, height: 900 });
-      assert.ok(
-        await page.evaluate(
-          () => document.documentElement.scrollWidth <= innerWidth,
-        ),
-        "No document-wide mobile overflow",
-      );
-      await search.focus();
-      assert.equal(
-        await search.evaluate((node) => document.activeElement === node),
-        true,
-      );
-    }
-    assert.deepEqual(errors, []);
-    if (fault !== undefined) {
-      const restore = await fault();
-      try {
-        const unavailable = page.waitForResponse(
-          (response) =>
-            new URL(response.url()).searchParams.get("q") === "wo26orchard",
-        );
-        await search.fill("wo26orchard");
-        assert.equal((await unavailable).status(), 503);
-        await page
-          .getByRole("heading", { name: "Posts could not be loaded" })
-          .waitFor();
-        assert.equal(
+          await search.fill("wo26orchard");
+          await page.waitForTimeout(400);
+          assert.equal(
+            new URL(page.url()).search,
+            "",
+            "Editing drafts does not commit a URL",
+          );
+          assert.equal(xhr.length, 0, "No debounce or background result fetch");
+          let filtered: Response;
+          if (javaScriptEnabled && width === 1280) {
+            const reached = Promise.withResolvers<undefined>();
+            const gate = Promise.withResolvers<undefined>();
+            let held = false;
+            await page.route("**/*", async (route) => {
+              const request = route.request();
+              const target = new URL(request.url());
+              if (
+                !held &&
+                request.isNavigationRequest() &&
+                target.pathname === "/" &&
+                target.searchParams.get("q") === "wo26orchard" &&
+                !target.searchParams.has("tagText")
+              ) {
+                held = true;
+                const actual = await route.fetch();
+                assert.equal(actual.status(), 200);
+                reached.resolve(undefined);
+                await gate.promise;
+                await route.fulfill({ response: actual });
+              } else await route.continue();
+            });
+            const navigation = read(() => search.press("Enter"));
+            try {
+              await reached.promise;
+              assert.equal(await page.locator('[aria-busy="true"]').count(), 0);
+              assert.equal(
+                await page.locator("#forum-read-status").isVisible(),
+                false,
+              );
+              await capture(page, "native-browser-owned-pending");
+            } finally {
+              gate.resolve(undefined);
+            }
+            filtered = await navigation;
+            await page.unroute("**/*");
+          } else filtered = await read(() => search.press("Enter"));
+          assert.match(await filtered.text(), /wo26orchard/);
+          assert.equal(await page.locator("tbody tr").count(), 10);
+          await page.locator(".search-filters > summary").click();
+          await page.getByLabel("Author ID", { exact: true }).fill(identity.id);
+          await page.getByLabel("Tag 1", { exact: true }).fill(" Exact /Tag ");
           await page
-            .getByText("No Posts match these filters and Text Query.", {
-              exact: true,
-            })
-            .count(),
-          0,
-        );
-        assert.equal(await page.locator('link[rel="canonical"]').count(), 0);
-        const failedDirect = await native.request.get(page.url());
-        assert.equal(failedDirect.status(), 503);
-        assert.doesNotMatch(await failedDirect.text(), /rel="canonical"/);
-        await assertRootStyle();
-        await capture(page, "actual-production-503-mobile-320");
-      } finally {
-        await restore();
+            .getByLabel("Ordering", { exact: true })
+            .selectOption("oldest");
+          assert.equal(
+            new URL(page.url()).searchParams.has("author"),
+            false,
+            "Filter drafts stay local until Apply",
+          );
+          const applied = await read(() =>
+            page
+              .getByRole("button", { name: "Apply filters", exact: true })
+              .click(),
+          );
+          const html = await applied.text();
+          if (evidence)
+            await writeFile(
+              path.join(
+                evidence,
+                `filtered-response-${String(width)}-${javaScriptEnabled ? "js" : "nojs"}.html.txt`,
+              ),
+              html,
+            );
+          assert.ok(html.includes(ids[0] ?? "missing"));
+          assert.ok(!html.includes(ids[13] ?? "missing"));
+          assert.deepEqual(new URL(page.url()).searchParams.getAll("tag"), [
+            " Exact /Tag ",
+          ]);
+          assert.equal(
+            new URL(page.url()).searchParams.get("author"),
+            identity.id,
+          );
+          assert.equal(new URL(page.url()).searchParams.get("order"), "oldest");
+          assert.equal(new URL(page.url()).searchParams.has("tagText"), false);
+          assert.deepEqual(
+            await page
+              .locator("tbody tr > td:first-child > code")
+              .allTextContents(),
+            ids.slice(0, 10),
+          );
+          await capture(
+            page,
+            `native-filters-${String(width)}-${javaScriptEnabled ? "js" : "nojs"}`,
+          );
+          await read(() =>
+            page.getByRole("link", { name: "Next", exact: true }).click(),
+          );
+          assert.deepEqual(
+            await page
+              .locator("tbody tr > td:first-child > code")
+              .allTextContents(),
+            ids.slice(10),
+          );
+          assert.equal(
+            await page.getByRole("link", { name: "Next", exact: true }).count(),
+            0,
+          );
+          await read(() =>
+            page.getByRole("link", { name: "Previous", exact: true }).click(),
+          );
+          assert.deepEqual(
+            await page
+              .locator("tbody tr > td:first-child > code")
+              .allTextContents(),
+            ids.slice(0, 10),
+          );
+          await read(() => page.reload());
+          assert.deepEqual(new URL(page.url()).searchParams.getAll("tag"), [
+            " Exact /Tag ",
+          ]);
+          await read(() =>
+            page.getByRole("link", { name: "Next", exact: true }).click(),
+          );
+          await page.locator(".search-filters > summary").click();
+          await page
+            .getByLabel("Ordering", { exact: true })
+            .selectOption("newest");
+          await read(() =>
+            page
+              .getByRole("button", { name: "Apply filters", exact: true })
+              .click(),
+          );
+          assert.equal(
+            new URL(page.url()).searchParams.has("pageCursor"),
+            false,
+          );
+          assert.equal(new URL(page.url()).searchParams.has("previous"), false);
+          assert.deepEqual(
+            await page
+              .locator("tbody tr > td:first-child > code")
+              .allTextContents(),
+            [...ids].reverse().slice(0, 10),
+          );
+          const newest = page.url();
+          await read(() =>
+            page
+              .getByRole("link", {
+                name: "Remove Tag:  Exact /Tag ",
+                exact: true,
+              })
+              .click(),
+          );
+          assert.equal(new URL(page.url()).searchParams.has("tag"), false);
+          await page.goBack();
+          await page.waitForLoadState("networkidle");
+          assert.equal(page.url(), newest);
+          assert.deepEqual(new URL(page.url()).searchParams.getAll("tag"), [
+            " Exact /Tag ",
+          ]);
+          await page.goForward();
+          await page.waitForLoadState("networkidle");
+          assert.equal(new URL(page.url()).searchParams.has("tag"), false);
+          await search.fill("nevermatchthisword");
+          await read(() => search.press("Enter"));
+          assert.match(
+            await page.locator("main").innerText(),
+            /No Posts match/,
+          );
+          assert.equal(
+            await page.getByRole("navigation", { name: "Posts pages" }).count(),
+            0,
+          );
+          await capture(
+            page,
+            `native-empty-${String(width)}-${javaScriptEnabled ? "js" : "nojs"}`,
+          );
+          await search.fill('"unclosed');
+          await read(() => search.press("Enter"), 400);
+          assert.match(
+            await page.locator("main").innerText(),
+            /Invalid Posts query/,
+          );
+          await read(() =>
+            page.getByRole("link", { name: "Try again", exact: true }).click(),
+          );
+          const invalidCursor = await page.goto(
+            origin + "/?pageCursor=invalid",
+            { waitUntil: "networkidle" },
+          );
+          assert.equal(invalidCursor?.status(), 400);
+          await read(() =>
+            page.getByRole("link", { name: "Try again", exact: true }).click(),
+          );
+          const link = page.locator("tbody a").first();
+          const post = await read(() => link.click());
+          assert.match(await post.text(), /data-agent-content/);
+          assert.equal(
+            await page
+              .locator(
+                '[data-agent-content] script,[data-agent-content] form,[data-agent-content] a[href^="/v1/register"]',
+              )
+              .count(),
+            0,
+          );
+          await read(() =>
+            page
+              .locator(".site-navigation")
+              .getByRole("link", { name: "Posts", exact: true })
+              .click(),
+          );
+          assert.equal(
+            await page
+              .locator(".site-navigation a")
+              .first()
+              .evaluate((node) => getComputedStyle(node).color),
+            "rgb(17, 17, 17)",
+          );
+          await search.focus();
+          assert.ok(
+            await search.evaluate(
+              (node) => getComputedStyle(node).outlineStyle !== "none",
+            ),
+          );
+          assert.ok(
+            await page.evaluate(
+              () => document.documentElement.scrollWidth <= innerWidth,
+            ),
+            "No page-level mobile overflow",
+          );
+          assert.deepEqual(errors, []);
+          assert.deepEqual(forbidden, []);
+          assert.deepEqual(xhr, []);
+        } finally {
+          await context.close();
+        }
       }
-      await page.getByRole("link", { name: "Try again", exact: true }).click();
-      await page.locator("tbody tr").first().waitFor();
-      assert.equal(await page.locator("tbody tr").count(), 10);
-      await assertRootStyle();
-      await capture(page, "actual-production-recovered-mobile-320");
-    }
-    assert.deepEqual(errors, []);
-    assert.equal(
-      requests.filter((value) => value.url.pathname.startsWith("/v1")).length,
-      0,
+    await productionTagSmoke(
+      browser,
+      origin,
+      fault === undefined ? undefined : () => fault(),
+      capture,
     );
-    assert.ok(requests.every((value) => value.url.origin === origin));
-    const nojs = await native.newPage();
-    await nojs.goto(origin);
-    await nojs.getByRole("searchbox", { name: "Search" }).fill("wo26orchard");
-    await Promise.all([
-      nojs.waitForURL(
-        (url) =>
-          url.pathname === "/" &&
-          url.searchParams.get("q") === "wo26orchard" &&
-          !url.searchParams.has("tagText"),
-      ),
-      nojs.getByRole("searchbox", { name: "Search" }).press("Enter"),
-    ]);
-    assert.equal(await nojs.locator("tbody tr").count(), 10);
-    await capture(nojs, "actual-production-nojs-ready");
-    const bad = await native.request.get(origin + "/?q=%22unterminated");
-    assert.equal(bad.status(), 400);
-    assert.ok(
-      bad.headers()["content-security-policy"]?.includes("script-src 'none'"),
-    );
-    const badHtml = await bad.text();
-    assert.match(badHtml, /Invalid Posts query/);
-    assert.doesNotMatch(badHtml, /rel="canonical"/);
-    await productionTagSmoke(browser, origin, fault, capture);
     await productionPostCompositionSmoke(browser, origin, fault, capture);
     await productionAuthorCompositionSmoke(browser, origin, fault, capture);
+    if (evidence)
+      await writeFile(
+        path.join(evidence, "native-document-network.json"),
+        JSON.stringify(network, null, 2),
+      );
     console.log(
-      "Production browse PASS: actual HTTPS Worker/private native D1, compiled root-owned status CSS persists through main/filter/page/error/retry swaps without fetched-head resources, hash-only external script, no mount read/API/Agent execution, real debounce/held actual response loading, native cursor Next/Previous/reset, focus/caret, exact Tags, real400/empty distinction, real stale-response/IME/Back/503 recovery, mobile reflow and complete no-JS Enter/status.",
+      "PASS native browsing: real populated D1, canonical GET document requests and filtered HTML, local drafts/no fetch/debounce/loading overlay; exact Tags/author/order, cursor paging/reset, active removal, history/reload, empty/query400/native retry, safe Post links, desktop375/320 and JS-off. Provider:not-run.",
     );
   } finally {
-    release?.();
-    await ui.close();
-    await native.close();
     await seed.close();
   }
 }

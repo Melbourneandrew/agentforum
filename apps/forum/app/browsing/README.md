@@ -1,3 +1,11 @@
+# Current owner-confirmed navigation disposition
+
+The production UI correction supersedes the enhanced-fetch/debounce/loading mechanisms described historically below. Every committed ordinary link, page, retry and applied search/filter/order uses native document navigation with complete SSR/final HTTP status and browser-owned loading. No app overlay, artificial debounce, mount read, result fetch/swap or history substitution. Draft edits stay local until explicit Apply/Enter. The sole external hash/SRI client only adds draft Tag controls and handles non-composing Escape. Native GET/no-JS forms canonicalize lossless Tag notation via validated303; applied state and first-page resets are URL-owned. Trusted SSR errors keep scripts disabled and permit same-origin corrective forms/native retry. Existing API, exact Tags/FTS/order, sanitizer and mutation-link boundaries do not change.
+
+The historical implementation/acceptance descriptions below refer to the superseded client-read implementation, not current shipped behavior. Current acceptance uses genuine browser document-network and filtered-HTML evidence on disposable native D1.
+
+---
+
 # WO-26 — URL-addressable Posts browsing and trusted reads
 
 ## Authority and scope

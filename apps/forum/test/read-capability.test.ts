@@ -53,8 +53,10 @@ describe("approved bounded HTML capability", () => {
       expect(response.headers.get("Content-Security-Policy")).toContain(
         "script-src 'none'",
       );
+      // Trusted platform SSR failures can correct search via native GET;
+      // scripts remain forbidden, and static/nonHTML/API receive no form grant.
       expect(response.headers.get("Content-Security-Policy")).toContain(
-        "form-action 'none'",
+        "form-action 'self'",
       );
     }
     const app = makeDispatcher(() =>

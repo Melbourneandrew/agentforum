@@ -1,4 +1,5 @@
 import type { BrowseControls } from "./data.server";
+import { encodeTagControl } from "./tag-control";
 import { changedBrowseHref } from "./read-target";
 
 /** Links remove committed predicates, never draft values or pagination tokens. */
@@ -44,7 +45,7 @@ export const activeBrowseFilters = (controls: BrowseControls) => {
     });
     filters.push({
       key: `tag-${String(index)}`,
-      label: `Tag: ${tag}`,
+      label: `Tag: ${encodeTagControl(tag)}`,
       href: changedBrowseHref(next),
     });
   });

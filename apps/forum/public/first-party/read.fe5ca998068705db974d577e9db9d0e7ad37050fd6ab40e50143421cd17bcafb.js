@@ -30,8 +30,10 @@
           i && (i.hidden = e + 1 >= 32));
       },
       s = (e) => {
-        e.key === `Escape` &&
-          r?.open &&
+        e.defaultPrevented ||
+          e.isComposing ||
+          e.key !== `Escape` ||
+          !r?.open ||
           ((r.open = !1), r.querySelector(`summary`)?.focus());
       };
     return (

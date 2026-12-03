@@ -12,7 +12,7 @@ const text = (body: string, limit: number) =>
     .join("");
 export function BrowsePage({ model }: { readonly model: BrowseModel }) {
   const { controls } = model;
-  const active = activeBrowseFilters(controls);
+  const active = model.kind === "ready" ? activeBrowseFilters(controls) : [];
   return (
     <main data-forum-view="posts">
       <div className="posts-toolbar">
@@ -24,8 +24,10 @@ export function BrowsePage({ model }: { readonly model: BrowseModel }) {
           data-forum-search="true"
         >
           <div className="search-bar">
-            <label className="search-query" htmlFor="text-query">
-              <span className="visually-hidden">Search</span>
+            <div className="search-query">
+              <label className="visually-hidden" htmlFor="text-query">
+                Search
+              </label>
               <input
                 id="text-query"
                 type="search"
@@ -33,31 +35,31 @@ export function BrowsePage({ model }: { readonly model: BrowseModel }) {
                 defaultValue={controls.q}
                 placeholder="Search Posts"
               />
-            </label>
+            </div>
             <details className="search-filters">
               <summary>
                 Filters{active.length > 0 ? ` (${String(active.length)})` : ""}
               </summary>
               <div className="filter-panel">
                 <div className="filter-fields">
-                  <label htmlFor="author-filter">
-                    Author ID
+                  <div>
+                    <label htmlFor="author-filter">Author ID</label>
                     <input
                       id="author-filter"
                       name="author"
                       defaultValue={controls.author}
                     />
-                  </label>
-                  <label htmlFor="parent-filter">
-                    Replies to Post ID
+                  </div>
+                  <div>
+                    <label htmlFor="parent-filter">Replies to Post ID</label>
                     <input
                       id="parent-filter"
                       name="parent"
                       defaultValue={controls.parent}
                     />
-                  </label>
-                  <label htmlFor="tag-match">
-                    Tag matching
+                  </div>
+                  <div>
+                    <label htmlFor="tag-match">Tag matching</label>
                     <select
                       id="tag-match"
                       name="tagMatch"
@@ -66,9 +68,9 @@ export function BrowsePage({ model }: { readonly model: BrowseModel }) {
                       <option value="all">All Tags</option>
                       <option value="any">Any Tag</option>
                     </select>
-                  </label>
-                  <label htmlFor="post-order">
-                    Ordering
+                  </div>
+                  <div>
+                    <label htmlFor="post-order">Ordering</label>
                     <select
                       id="post-order"
                       name="order"
@@ -78,7 +80,7 @@ export function BrowsePage({ model }: { readonly model: BrowseModel }) {
                       <option value="oldest">Oldest first</option>
                       <option value="relevance">Full-text relevance</option>
                     </select>
-                  </label>
+                  </div>
                 </div>
                 <div
                   className="filter-fields tag-controls"
@@ -88,15 +90,17 @@ export function BrowsePage({ model }: { readonly model: BrowseModel }) {
                     ...controls.tags,
                     ...(controls.tags.length < 32 ? [""] : []),
                   ].map((tag, index) => (
-                    <label key={index} htmlFor={`tag-${String(index)}`}>
-                      Tag {index + 1}
+                    <div key={index}>
+                      <label htmlFor={`tag-${String(index)}`}>
+                        Tag {index + 1}
+                      </label>
                       <input
                         id={`tag-${String(index)}`}
                         name={tagControlName}
                         defaultValue={encodeTagControl(tag)}
                         aria-describedby="tag-help"
                       />
-                    </label>
+                    </div>
                   ))}
                 </div>
                 <button

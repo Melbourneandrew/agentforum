@@ -1,10 +1,9 @@
-// Regression on the genuine compiled HTTPS Worker and disposable native D1.
+// Lossless form notation through genuine native document GETs, JS on and off.
 import assert from "node:assert/strict";
 import { Schema } from "effect";
 import type { APIResponse, Browser, Page } from "playwright";
 import { PostResult, RegistrationResult } from "../src/api/contracts.js";
 import { encodeTagControl } from "../app/browsing/tag-control";
-
 export async function productionTagSmoke(
   browser: Browser,
   origin: string,
@@ -23,71 +22,6 @@ export async function productionTagSmoke(
     "\\unknown",
   ];
   const seed = await browser.newContext({ ignoreHTTPSErrors: true });
-  const native = await browser.newContext({
-    ignoreHTTPSErrors: true,
-    javaScriptEnabled: false,
-  });
-  const ui = await browser.newContext({ ignoreHTTPSErrors: true });
-  const ids: string[] = [];
-  const attempts: string[] = [];
-  const redirects: string[] = [];
-  const errors: string[] = [];
-  for (const context of [native, ui]) {
-    context.on("request", (request) => {
-      const url = new URL(request.url());
-      if (
-        url.origin !== origin ||
-        url.pathname.startsWith("/v1") ||
-        request.method() !== "GET"
-      )
-        attempts.push("Forbidden observer request");
-    });
-  }
-  native.on("response", (response) => {
-    if (response.status() === 303) redirects.push(response.url());
-  });
-  const href = (tag: string) =>
-    origin +
-    "/?" +
-    new URLSearchParams({ q: "wo26losslesstag", tag }).toString();
-  const check = async (page: Page, tag: string, oldest = false, count = 10) => {
-    await page.locator('main:not([aria-busy="true"])').waitFor();
-    const url = new URL(page.url());
-    assert.deepEqual(
-      url.searchParams.getAll("tag"),
-      [tag],
-      "Raw backend tag survives the URL",
-    );
-    assert.equal(
-      url.searchParams.has("tagText"),
-      false,
-      "Form notation never becomes a public URL alias",
-    );
-    assert.equal(
-      await page.getByLabel("Tag 1", { exact: true }).inputValue(),
-      encodeTagControl(tag),
-    );
-    const found = await page
-      .locator("tbody tr > td:first-child > code")
-      .allTextContents();
-    assert.deepEqual(
-      found,
-      (oldest ? ids : [...ids].reverse()).slice(0, count),
-      "Actual matched Post identities, not sanitized-tag decoys",
-    );
-  };
-  const readAfter = async (page: Page, action: () => Promise<unknown>) => {
-    const [response] = await Promise.all([
-      page.waitForResponse(
-        (value) =>
-          new URL(value.url()).pathname === "/" &&
-          !value.request().isNavigationRequest(),
-      ),
-      action(),
-    ]);
-    assert.equal(response.status(), 200);
-    await page.locator('main[aria-busy="false"]').waitFor();
-  };
   try {
     const registration = await seed.request.post(origin + "/v1/register", {
       data: { name: "tag-roundtrip-" + crypto.randomUUID().slice(0, 8) },
@@ -95,6 +29,7 @@ export async function productionTagSmoke(
     assert.equal(registration.status(), 201);
     const identity: unknown = await registration.json();
     assert.ok(Schema.is(RegistrationResult)(identity));
+    const ids: string[] = [];
     for (let index = 0; index < 14; index++) {
       const response: APIResponse = await seed.request.post(
         origin + "/v1/publish",
@@ -111,230 +46,180 @@ export async function productionTagSmoke(
       assert.ok(Schema.is(PostResult)(post));
       if (index < 12) ids.push(post.id);
     }
-    const nojs = await native.newPage();
-    const enhanced = await ui.newPage();
-    enhanced.on("pageerror", () => errors.push("Browser script error"));
-    for (const [index, tag] of tags.entries()) {
-      assert.equal(
-        (await nojs.goto(href(tag), { waitUntil: "networkidle" }))?.status(),
-        200,
-      );
-      // No enhancer is present: SSR input and browser-native FormData are authoritative.
-      assert.equal(
-        await nojs.getByLabel("Tag 1", { exact: true }).inputValue(),
-        encodeTagControl(tag),
-      );
-      assert.deepEqual(
-        await nojs
-          .locator("tbody tr > td:first-child > code")
-          .allTextContents(),
-        [...ids].reverse().slice(0, 10),
-      );
-      await nojs.getByText("Filters and ordering", { exact: true }).click();
-      await nojs.getByLabel("Ordering").selectOption("oldest");
-      await nojs
-        .getByRole("searchbox", { name: "Search" })
-        .fill("wo26losslesstag orchard");
-      const document = nojs.waitForResponse(
-        (response) =>
-          response.request().isNavigationRequest() &&
-          new URL(response.url()).pathname === "/" &&
-          !new URL(response.url()).searchParams.has("tagText"),
-      );
-      await nojs.getByRole("searchbox", { name: "Search" }).press("Enter");
-      assert.equal((await document).status(), 200);
-      // No JS means no aria-busy attribute; check native facts directly.
-      assert.deepEqual(new URL(nojs.url()).searchParams.getAll("tag"), [tag]);
-      assert.equal(new URL(nojs.url()).searchParams.has("tagText"), false);
-      assert.equal(
-        await nojs.getByLabel("Tag 1", { exact: true }).inputValue(),
-        encodeTagControl(tag),
-      );
-      assert.deepEqual(
-        await nojs
-          .locator("tbody tr > td:first-child > code")
-          .allTextContents(),
-        ids.slice(0, 10),
-      );
-      await nojs.getByRole("link", { name: "Next", exact: true }).click();
-      assert.deepEqual(new URL(nojs.url()).searchParams.getAll("tag"), [tag]);
-      assert.equal(await nojs.locator("tbody tr").count(), 2);
-      await nojs.getByText("Filters and ordering", { exact: true }).click();
-      await nojs.getByLabel("Ordering").selectOption("newest");
-      await nojs
-        .getByLabel("Tag 1", { exact: true })
-        .fill(encodeTagControl(tag));
-      const reset = nojs.waitForResponse(
-        (response) =>
-          response.request().isNavigationRequest() &&
-          response.status() === 200 &&
-          new URL(response.url()).pathname === "/",
-      );
-      await nojs.getByLabel("Tag 1", { exact: true }).press("Enter");
-      await reset;
-      assert.equal(new URL(nojs.url()).searchParams.has("pageCursor"), false);
-      assert.equal(new URL(nojs.url()).searchParams.has("previous"), false);
-      assert.deepEqual(new URL(nojs.url()).searchParams.getAll("tag"), [tag]);
-      assert.deepEqual(
-        await nojs
-          .locator("tbody tr > td:first-child > code")
-          .allTextContents(),
-        [...ids].reverse().slice(0, 10),
-      );
-      await nojs.goBack();
-      assert.deepEqual(new URL(nojs.url()).searchParams.getAll("tag"), [tag]);
-      assert.equal(new URL(nojs.url()).searchParams.has("pageCursor"), true);
-      assert.equal(await nojs.locator("tbody tr").count(), 2);
-      await nojs.goForward();
-      assert.deepEqual(new URL(nojs.url()).searchParams.getAll("tag"), [tag]);
-      assert.equal(new URL(nojs.url()).searchParams.has("pageCursor"), false);
-      if (tag === "a\0b") await capture(nojs, "lossless-tags-native-nul");
-
-      assert.equal(
-        (
-          await enhanced.goto(href(tag), { waitUntil: "networkidle" })
-        )?.status(),
-        200,
-      );
-      await check(enhanced, tag);
-      await enhanced.getByText("Filters and ordering", { exact: true }).click();
-      await readAfter(enhanced, () =>
-        enhanced.getByLabel("Ordering").selectOption("oldest"),
-      );
-      await check(enhanced, tag, true);
-      await readAfter(enhanced, () =>
-        enhanced
-          .getByRole("searchbox", { name: "Search" })
-          .fill("wo26losslesstag orchard"),
-      );
-      await check(enhanced, tag, true);
-      const edited = tags[(index + 1) % tags.length];
-      assert.ok(edited !== undefined);
-      await readAfter(enhanced, () =>
-        enhanced
-          .getByLabel("Tag 1", { exact: true })
-          .fill(encodeTagControl(edited)),
-      );
-      await check(enhanced, edited, true);
-      await readAfter(enhanced, () => enhanced.goBack());
-      await check(enhanced, tag, true);
-      await readAfter(enhanced, () =>
-        enhanced.getByRole("link", { name: "Next", exact: true }).click(),
-      );
-      assert.equal(await enhanced.locator("tbody tr").count(), 2);
-      assert.deepEqual(new URL(enhanced.url()).searchParams.getAll("tag"), [
-        tag,
-      ]);
-      await enhanced.getByText("Filters and ordering", { exact: true }).click();
-      await readAfter(enhanced, () =>
-        enhanced.getByLabel("Ordering").selectOption("newest"),
-      );
-      await check(enhanced, tag);
-      assert.equal(
-        new URL(enhanced.url()).searchParams.has("pageCursor"),
-        false,
-      );
-      assert.equal(new URL(enhanced.url()).searchParams.has("previous"), false);
-      await readAfter(enhanced, () =>
-        enhanced.getByRole("link", { name: "Next", exact: true }).click(),
-      );
-      assert.equal(await enhanced.locator("tbody tr").count(), 2);
-      await readAfter(enhanced, () =>
-        enhanced
-          .getByRole("searchbox", { name: "Search" })
-          .fill("wo26losslesstag"),
-      );
-      await check(enhanced, tag);
-      assert.equal(
-        new URL(enhanced.url()).searchParams.has("pageCursor"),
-        false,
-      );
-      assert.equal(new URL(enhanced.url()).searchParams.has("previous"), false);
-      if (tag === "a\0b") await capture(enhanced, "lossless-tags-enhanced-nul");
-    }
-    assert.equal(
-      redirects.length,
-      tags.length * 2,
-      "Each native form validates then redirects exactly once to raw public tags",
-    );
-    for (const query of [
-      "tag=a&tagText=b",
-      "tagText=a&unknown=x",
-      "tagText=a&order=oldest&order=newest",
-      "tagText=%FF",
-      "tagText=a&pageCursor=x",
-    ]) {
-      const response = await native.request.get(origin + "/?" + query, {
-        maxRedirects: 0,
+    for (const javaScriptEnabled of [false, true]) {
+      const context = await browser.newContext({
+        javaScriptEnabled,
+        ignoreHTTPSErrors: true,
       });
-      assert.equal(response.status(), 400, "Reject native form: " + query);
-      assert.equal(response.headers().location, undefined);
-    }
-    if (fault !== undefined) {
-      const tag = "a\0b";
-      await enhanced.goto(href(tag), { waitUntil: "networkidle" });
-      await enhanced.getByText("Filters and ordering", { exact: true }).click();
-      const restore = await fault();
       try {
-        const unavailable = enhanced.waitForResponse(
-          (response) =>
-            new URL(response.url()).pathname === "/" &&
-            !response.request().isNavigationRequest(),
-        );
-        await enhanced.getByLabel("Ordering").selectOption("oldest");
-        assert.equal((await unavailable).status(), 503);
-        await enhanced
-          .getByRole("heading", { name: "Posts could not be loaded" })
-          .waitFor();
-        assert.deepEqual(new URL(enhanced.url()).searchParams.getAll("tag"), [
-          tag,
-        ]);
-        assert.equal(
-          await enhanced.getByLabel("Tag 1", { exact: true }).inputValue(),
-          encodeTagControl(tag),
-        );
-        // The accepted finite public cache may serve a previously visited URL.
-        // Use a fresh, equivalent FTS selection to exercise the actual D1 fault.
-        const nativeFault = new URL(href(tag));
-        nativeFault.searchParams.set("q", 'wo26losslesstag "orchard"');
-        assert.equal((await nojs.goto(nativeFault.href))?.status(), 503);
-        assert.equal(
-          await nojs.getByLabel("Tag 1", { exact: true }).inputValue(),
-          encodeTagControl(tag),
-        );
-        assert.deepEqual(
-          new URL(
-            (await nojs
-              .getByRole("link", { name: "Try again", exact: true })
-              .getAttribute("href")) ?? "",
-            origin,
-          ).searchParams.getAll("tag"),
-          [tag],
-        );
+        const attempts: string[] = [];
+        context.on("request", (request) => {
+          const url = new URL(request.url());
+          if (
+            url.origin !== origin ||
+            url.pathname.startsWith("/v1") ||
+            request.method() !== "GET" ||
+            ["fetch", "xhr"].includes(request.resourceType())
+          )
+            attempts.push("Forbidden observer request");
+        });
+        const page = await context.newPage();
+        const check = async (tag: string, oldest = false, offset = 0) => {
+          assert.deepEqual(new URL(page.url()).searchParams.getAll("tag"), [
+            tag,
+          ]);
+          assert.equal(new URL(page.url()).searchParams.has("tagText"), false);
+          assert.equal(
+            await page.getByLabel("Tag 1", { exact: true }).inputValue(),
+            encodeTagControl(tag),
+          );
+          assert.deepEqual(
+            await page
+              .locator("tbody tr > td:first-child > code")
+              .allTextContents(),
+            (oldest ? ids : [...ids].reverse()).slice(offset, offset + 10),
+          );
+        };
+        const read = async (action: () => Promise<unknown>, status = 200) => {
+          const [response] = await Promise.all([
+            page.waitForResponse(
+              (value) =>
+                value.request().isNavigationRequest() &&
+                value.request().resourceType() === "document" &&
+                value.status() === status &&
+                !new URL(value.url()).searchParams.has("tagText"),
+            ),
+            action(),
+          ]);
+          await page.waitForLoadState("networkidle");
+          assert.match(await response.text(), /<main/);
+        };
+        const apply = () =>
+          read(() =>
+            page
+              .getByRole("searchbox", { name: "Search", exact: true })
+              .press("Enter"),
+          );
+        for (const [index, tag] of tags.entries()) {
+          const href =
+            origin +
+            "/?" +
+            new URLSearchParams({ q: "wo26losslesstag", tag }).toString();
+          assert.equal(
+            (await page.goto(href, { waitUntil: "networkidle" }))?.status(),
+            200,
+          );
+          await check(tag);
+          await page.locator(".search-filters > summary").click();
+          await page
+            .getByLabel("Ordering", { exact: true })
+            .selectOption("oldest");
+          await apply();
+          await check(tag, true);
+          await page
+            .getByRole("searchbox", { name: "Search", exact: true })
+            .fill("wo26losslesstag orchard");
+          await apply();
+          await check(tag, true);
+          await page.locator(".search-filters > summary").click();
+          const edited = tags[(index + 1) % tags.length];
+          assert.ok(edited !== undefined);
+          await page
+            .getByLabel("Tag 1", { exact: true })
+            .fill(encodeTagControl(edited));
+          await apply();
+          await check(edited, true);
+          await page.goBack();
+          await page.waitForLoadState("networkidle");
+          await check(tag, true);
+          await read(() =>
+            page.getByRole("link", { name: "Next", exact: true }).click(),
+          );
+          await check(tag, true, 10);
+          await page.locator(".search-filters > summary").click();
+          await page
+            .getByLabel("Ordering", { exact: true })
+            .selectOption("newest");
+          await apply();
+          await check(tag);
+          assert.equal(
+            new URL(page.url()).searchParams.has("pageCursor"),
+            false,
+          );
+          assert.equal(new URL(page.url()).searchParams.has("previous"), false);
+          await page.goBack();
+          await page.waitForLoadState("networkidle");
+          await check(tag, true, 10);
+          await page.goForward();
+          await page.waitForLoadState("networkidle");
+          await check(tag);
+          if (tag === "a\0b")
+            await capture(
+              page,
+              `lossless-tags-native-${javaScriptEnabled ? "js" : "nojs"}-nul`,
+            );
+        }
+        for (const query of [
+          "tag=a&tagText=b",
+          "tagText=a&unknown=x",
+          "tagText=a&order=oldest&order=newest",
+          "tagText=%FF",
+          "tagText=a&pageCursor=x",
+        ]) {
+          const response = await context.request.get(origin + "/?" + query, {
+            maxRedirects: 0,
+          });
+          assert.equal(
+            response.status(),
+            400,
+            "Reject invalid/mixed native form: " + query,
+          );
+          assert.equal(response.headers().location, undefined);
+        }
+        if (fault) {
+          const tag = "a\0b";
+          const target =
+            origin +
+            "/?" +
+            new URLSearchParams({
+              q: 'wo26losslesstag "orchard"',
+              tag,
+              order: "oldest",
+            }).toString();
+          const restore = await fault();
+          try {
+            assert.equal(
+              (await page.goto(target, { waitUntil: "networkidle" }))?.status(),
+              503,
+            );
+            assert.equal(
+              await page.getByLabel("Tag 1", { exact: true }).inputValue(),
+              encodeTagControl(tag),
+            );
+            assert.deepEqual(new URL(page.url()).searchParams.getAll("tag"), [
+              tag,
+            ]);
+            assert.match(
+              await page.locator("main").innerText(),
+              /Posts could not be loaded/,
+            );
+          } finally {
+            await restore();
+          }
+          await read(() =>
+            page.getByRole("link", { name: "Try again", exact: true }).click(),
+          );
+          await check(tag, true);
+        }
+        assert.deepEqual(attempts, []);
       } finally {
-        await restore();
+        await context.close();
       }
-      await readAfter(enhanced, () =>
-        enhanced.getByRole("link", { name: "Try again", exact: true }).click(),
-      );
-      await check(enhanced, tag, true);
-      await nojs.getByRole("link", { name: "Try again", exact: true }).click();
-      assert.deepEqual(new URL(nojs.url()).searchParams.getAll("tag"), [tag]);
-      assert.deepEqual(
-        await nojs
-          .locator("tbody tr > td:first-child > code")
-          .allTextContents(),
-        [...ids].reverse().slice(0, 10),
-      );
     }
-    assert.deepEqual(attempts, []);
-    assert.deepEqual(errors, []);
     console.log(
-      "Production lossless Tags PASS: actual HTTPS Worker/private D1 CR/LF/CRLF/NUL, mixed backslash/escapes/literal encoded-looking tags; complete SSR/no-JS native Enter and canonical303, enhanced edits/order/query, cursor resets/Back/history, actual503/retry, exact matched Post identities and no observer API/external/mutating requests; raw tag URL/backend contracts and strict unknown/mixed fields preserved.",
+      "PASS lossless Tags: real native D1 CR/LF/CRLF/NUL/backslashes/encoded-looking literals and decoys; canonical GET documents JS on/off, exact matched identities, order/edit/query, cursor reset and native history, invalid mixed forms, genuine503/native retry; no observer API/external/fetch writes.",
     );
   } finally {
-    await ui.close();
-    await native.close();
     await seed.close();
   }
 }

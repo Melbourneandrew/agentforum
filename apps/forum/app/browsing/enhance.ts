@@ -34,7 +34,13 @@ export function installReadEnhancement(browser: Window) {
     if (add) add.hidden = index + 1 >= 32;
   };
   const escape = (event: KeyboardEvent) => {
-    if (event.key !== "Escape" || !disclosure?.open) return;
+    if (
+      event.defaultPrevented ||
+      event.isComposing ||
+      event.key !== "Escape" ||
+      !disclosure?.open
+    )
+      return;
     disclosure.open = false;
     disclosure.querySelector("summary")?.focus();
   };

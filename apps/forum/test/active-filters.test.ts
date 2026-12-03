@@ -29,6 +29,9 @@ describe("committed active filter removal", () => {
     expect(url.searchParams.get("order")).toBe("oldest");
     expect(url.searchParams.has("pageCursor")).toBe(false);
     expect(url.searchParams.has("previous")).toBe(false);
+    expect(tag?.href).toBe(
+      "/?q=%22green+pear%22&tag=+C%2B%2B+&tag=x%26y&tagMatch=any&order=oldest",
+    );
   });
   it("removes relevance with its query, preserving unrelated predicates", () => {
     const filter = activeBrowseFilters({

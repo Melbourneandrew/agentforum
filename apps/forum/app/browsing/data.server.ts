@@ -47,13 +47,16 @@ class UnexpectedBrowseResult extends Data.TaggedError(
   "UnexpectedBrowseResult",
 ) {}
 const controls = (url: URL): BrowseControls => ({
-  q: url.searchParams.get("q") ?? "",
-  author: url.searchParams.get("author") ?? "",
-  parent: url.searchParams.get("parent") ?? "",
+  q: (url.searchParams.get("q") ?? "").slice(0, 2048),
+  author: (url.searchParams.get("author") ?? "").slice(0, 128),
+  parent: (url.searchParams.get("parent") ?? "").slice(0, 128),
   tags: (url.searchParams.has("tag")
     ? url.searchParams.getAll("tag")
     : url.searchParams.getAll(tagControlName).map(decodeTagControl)
-  ).filter((tag) => tag !== ""),
+  )
+    .filter((tag) => tag !== "")
+    .slice(0, 32)
+    .map((tag) => tag.slice(0, 256)),
   tagMatch: url.searchParams.get("tagMatch") ?? "all",
   order: url.searchParams.get("order") ?? "newest",
 });
