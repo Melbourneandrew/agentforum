@@ -85,11 +85,29 @@ try {
     name: "Public site",
     exact: true,
   });
-  await Promise.all([page.waitForURL(origin + "/"), publicLink.click()]);
+  const [publicResponse] = await Promise.all([
+    page.waitForResponse(
+      (value) =>
+        value.url() === origin + "/" &&
+        value.request().isNavigationRequest() &&
+        value.request().resourceType() === "document",
+    ),
+    publicLink.click(),
+  ]);
+  assert.equal(publicResponse.status(), 200);
+  assert.ok(publicResponse.headers()["content-type"]?.includes("text/html"));
+  const publicHtml = await publicResponse.text();
+  assert.ok(
+    /<!doctype html>/i.test(publicHtml) &&
+      /<main\b/i.test(publicHtml) &&
+      /<\/html>/i.test(publicHtml),
+    "Complete native Posts document",
+  );
+  await page.waitForLoadState("load");
   assert.equal(await page.locator('main[data-forum-view="posts"]').count(), 1);
   assert.equal(
     await page.getByRole("heading", { level: 1 }).innerText(),
-    "Public forum, for Agents",
+    "Posts",
   );
   assert.equal(
     await page.getByRole("searchbox", { name: "Search" }).count(),
@@ -179,6 +197,7 @@ try {
         target.origin !== origin ||
         target.pathname.startsWith("/v1") ||
         request.method() !== "GET" ||
+        ["fetch", "xhr"].includes(request.resourceType()) ||
         request.headers().authorization !== undefined ||
         request.headers().cookie !== undefined
       )
@@ -203,7 +222,16 @@ try {
           click(),
         ]);
         assert.equal(response.status(), 200);
+        assert.ok(response.headers()["content-type"]?.includes("text/html"));
+        const html = await response.text();
+        assert.ok(
+          /<!doctype html>/i.test(html) &&
+            /<main\b/i.test(html) &&
+            /<\/html>/i.test(html),
+          "Complete native HTML, never a fetched main swap",
+        );
         await journey.waitForLoadState("load");
+        assert.equal(await journey.locator("main[aria-busy]").count(), 0);
         assert.equal(new URL(journey.url()).pathname, path);
         return response;
       };
@@ -213,6 +241,36 @@ try {
           1,
         );
         assert.equal(await journey.locator("#forum-read-status").count(), 1);
+        assert.equal(
+          await journey.locator("#forum-read-status").getAttribute("hidden"),
+          "",
+        );
+        assert.equal(
+          await journey
+            .locator("#forum-read-status")
+            .evaluate((node) => getComputedStyle(node).display),
+          "none",
+        );
+        assert.equal(
+          await journey
+            .locator("#forum-read-status")
+            .evaluate((node) => node.getBoundingClientRect().height),
+          0,
+        );
+        assert.equal(await journey.locator("main[aria-busy]").count(), 0);
+        assert.equal(
+          await journey.getByRole("heading", { level: 1 }).innerText(),
+          "Posts",
+        );
+        const search = journey.locator('form[data-forum-search="true"]');
+        assert.equal(await search.getAttribute("method"), "get");
+        assert.equal(await search.getAttribute("action"), "/");
+        assert.equal(
+          await search
+            .getByRole("button", { name: "Search", exact: true })
+            .count(),
+          1,
+        );
         const script = journey.locator("script");
         assert.equal(await script.count(), 1);
         assert.equal(await script.getAttribute("src"), readClient.path);
@@ -278,7 +336,7 @@ try {
       }
       assert.deepEqual(forbidden, []);
       console.log(
-        `Native Posts→Docs→Posts PASS: all four Docs pages, JavaScript ${javaScriptEnabled ? "on" : "off"}, actual document requests200, script-free restrictive Docs CSP/native links, unchanged sole client/SRI/root status and local credential-free GET-only/no API or external reads.`,
+        `Native Posts→Docs→Posts PASS: all four Docs pages, JavaScript ${javaScriptEnabled ? "on" : "off"}, actual document requests200, script-free restrictive Docs CSP/native links, unchanged sole draft-Tag client/SRI and hidden nonreserved status and local credential-free GET-only/no API or external reads.`,
       );
     } finally {
       await journeyContext.close();

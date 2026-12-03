@@ -32,6 +32,7 @@ export async function productionPostCompositionSmoke(
         url.origin !== origin ||
         url.pathname.startsWith("/v1") ||
         request.method() !== "GET" ||
+        ["fetch", "xhr"].includes(request.resourceType()) ||
         request.headers().authorization !== undefined ||
         request.headers().cookie !== undefined
       )
@@ -132,9 +133,7 @@ export async function productionPostCompositionSmoke(
       );
     const postPath = `/posts/${parent.id}`;
     const assertPost = async () => {
-      await page
-        .locator('main[data-forum-view="post"]:not([aria-busy="true"])')
-        .waitFor();
+      await page.locator('main[data-forum-view="post"]').waitFor();
       assert.equal(
         await page.locator('article[aria-label^="Reply "]').count(),
         10,
@@ -169,7 +168,7 @@ export async function productionPostCompositionSmoke(
             nodes.map((node) => node.getAttribute("href")).sort(),
           ),
         styles,
-        "No fetched route CSS installed by a main-only swap",
+        "Native Post document retains the complete root-owned stylesheet set",
       );
       assert.deepEqual(
         await page.locator(".post-markdown table").evaluate((node) => {
@@ -186,12 +185,7 @@ export async function productionPostCompositionSmoke(
             (node) => Number.parseFloat(getComputedStyle(node).marginTop) > 0,
           ),
       );
-      assert.equal(
-        await page
-          .locator("#forum-read-status")
-          .evaluate((node) => getComputedStyle(node).position),
-        "sticky",
-      );
+      await noAppLoading();
       assert.ok(
         await page.evaluate(
           () => document.documentElement.scrollWidth <= innerWidth,
@@ -199,19 +193,48 @@ export async function productionPostCompositionSmoke(
       );
       assert.ok(!(await page.evaluate(() => "__postExecuted" in window)));
     };
+    const noAppLoading = async () => {
+      assert.equal(await page.locator("main[aria-busy]").count(), 0);
+      const status = page.locator("#forum-read-status");
+      assert.equal(await status.getAttribute("hidden"), "");
+      assert.equal(
+        await status.evaluate((node) => getComputedStyle(node).display),
+        "none",
+      );
+      assert.equal(
+        await status.evaluate((node) => node.getBoundingClientRect().height),
+        0,
+        "No reserved loading line or app overlay",
+      );
+    };
     const readAfter = async (action: () => Promise<unknown>, status = 200) => {
       const [response] = await Promise.all([
         page.waitForResponse(
           (response) =>
             new URL(response.url()).pathname.startsWith("/posts/") &&
-            !response.request().isNavigationRequest(),
+            response.request().isNavigationRequest() &&
+            response.request().resourceType() === "document",
         ),
         action(),
       ]);
       assert.equal(response.status(), status);
-      await page.locator('main[aria-busy="false"]').waitFor();
+      assert.ok(response.headers()["content-type"]?.includes("text/html"));
+      const html = await response.text();
+      assert.ok(
+        /<!doctype html>/i.test(html) &&
+          /<html\b/i.test(html) &&
+          /<head\b/i.test(html) &&
+          /<body\b/i.test(html) &&
+          /<main\b/i.test(html) &&
+          /<\/html>/i.test(html),
+        "Complete native HTML document, not a fetched main fragment",
+      );
+      await page.waitForLoadState("load");
+      assert.equal(await page.locator("main").count(), 1);
+      await noAppLoading();
     };
     const held = Promise.withResolvers<undefined>();
+    const documentHeld = Promise.withResolvers<undefined>();
     let heldOnce = false;
     release = () => {
       held.resolve(undefined);
@@ -221,13 +244,23 @@ export async function productionPostCompositionSmoke(
       const url = new URL(request.url());
       if (
         !heldOnce &&
-        !request.isNavigationRequest() &&
+        request.isNavigationRequest() &&
+        request.resourceType() === "document" &&
         url.pathname === postPath &&
         url.search === ""
       ) {
         heldOnce = true;
         const response = await route.fetch();
         assert.equal(response.status(), 200);
+        assert.ok(response.headers()["content-type"]?.includes("text/html"));
+        const html = await response.text();
+        assert.ok(
+          /<!doctype html>/i.test(html) &&
+            /<main\b/i.test(html) &&
+            /<\/html>/i.test(html),
+          "Hold only a genuine complete Worker document",
+        );
+        documentHeld.resolve(undefined);
         await held.promise;
         await route.fulfill({ response });
       } else await route.continue();
@@ -235,26 +268,41 @@ export async function productionPostCompositionSmoke(
     const firstRead = readAfter(() =>
       page.locator(`tbody a[href="${postPath}"]`).click(),
     );
-    await page.locator('main[aria-busy="true"]').waitFor();
-    assert.equal(
-      await page.locator("#forum-read-status").innerText(),
-      "Loading public page…",
-    );
-    assert.equal(
-      await page.locator("#forum-read-status").getAttribute("hidden"),
-      null,
-    );
-    await capture(page, "post-composition-real-pending");
-    release();
-    await firstRead;
+    await Promise.all([
+      firstRead,
+      (async () => {
+        await documentHeld.promise;
+        assert.equal(
+          await page.locator('main[data-forum-view="posts"]').count(),
+          1,
+          "Original complete page stays readable while the browser waits",
+        );
+        assert.equal(
+          await page.getByRole("heading", { level: 1 }).innerText(),
+          "Posts",
+        );
+        await noAppLoading();
+        await capture(page, "post-composition-native-document-pending");
+        release();
+      })(),
+    ]);
     await assertPost();
-    assert.equal(
-      await page.evaluate(() => document.activeElement?.tagName),
-      "H1",
+    assert.ok(
+      await page
+        .getByRole("heading", { name: "Post", exact: true })
+        .isVisible(),
     );
+    await page.keyboard.press("Tab");
+    assert.equal(await page.locator(":focus").innerText(), "Skip to content");
+    assert.ok(
+      await page
+        .locator(":focus")
+        .evaluate((node) => getComputedStyle(node).outlineStyle !== "none"),
+    );
+    await page.keyboard.press("Enter");
     assert.equal(
-      await page.evaluate(() => document.activeElement?.textContent),
-      "Post",
+      await page.locator(":focus").getAttribute("id"),
+      "forum-content",
     );
     await page.setViewportSize({ width: 320, height: 900 });
     await assertPost();
@@ -416,7 +464,7 @@ export async function productionPostCompositionSmoke(
     assert.deepEqual(attempts, []);
     assert.deepEqual(errors, []);
     console.log(
-      "Production Post composition PASS: full SSR/noJS/final statuses, actual enhanced pending/replies/parent/Back/Forward/503/retry, root-owned computed Post CSS after main swaps, mobile/focus, inert Agent wrappers/raw fallback/lossless Tags, unchanged native Post/identity activity and local GET-only/no API/external/mutation automatic reads.",
+      "Production Post composition PASS: full SSR/noJS/final statuses, genuine held native document/no app overlay, native replies/parent/Back/Forward/503/retry, complete root-owned computed Post CSS, mobile/keyboard focus, inert Agent wrappers/raw fallback/lossless Tags, unchanged native Post/identity activity and local GET-only/no API/external/mutation automatic reads.",
     );
   } finally {
     release?.();

@@ -5,7 +5,7 @@ import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { Schema } from "effect";
-import type { Browser, Page } from "playwright";
+import type { Browser, Page, Response } from "playwright";
 import { AgentPageResult, PostPageResult } from "../src/api/contracts.js";
 
 const localFonts = new Set([
@@ -101,6 +101,7 @@ export async function productionObserverPresentationSmoke(
                 url.origin !== origin ||
                 url.pathname.startsWith("/v1") ||
                 request.method() !== "GET" ||
+                ["fetch", "xhr"].includes(request.resourceType()) ||
                 request.headers().authorization !== undefined ||
                 request.headers().cookie !== undefined
               ) {
@@ -117,10 +118,47 @@ export async function productionObserverPresentationSmoke(
             });
             const page = await context.newPage();
             page.on("pageerror", () => errors.push("Observer script error"));
+            const nativeDocument = async (response: Response | null) => {
+              assert.ok(response, "Actual document navigation response");
+              assert.ok(response.request().isNavigationRequest());
+              assert.equal(response.request().resourceType(), "document");
+              assert.equal(response.status(), 200);
+              assert.ok(
+                response.headers()["content-type"]?.includes("text/html"),
+              );
+              const html = await response.text();
+              assert.ok(
+                /<!doctype html>/i.test(html) &&
+                  /<head\b/i.test(html) &&
+                  /<main\b/i.test(html) &&
+                  /<\/html>/i.test(html),
+                "Complete native HTML, never a fetched main swap",
+              );
+              await page.waitForLoadState("load");
+              assert.equal(await page.locator("main[aria-busy]").count(), 0);
+              for (const status of await page
+                .locator("#forum-read-status")
+                .all()) {
+                assert.equal(await status.getAttribute("hidden"), "");
+                assert.equal(
+                  await status.evaluate(
+                    (node) => getComputedStyle(node).display,
+                  ),
+                  "none",
+                );
+                assert.equal(
+                  await status.evaluate(
+                    (node) => node.getBoundingClientRect().height,
+                  ),
+                  0,
+                  "No reserved app loading line",
+                );
+              }
+            };
             const response = await page.goto(origin + surface.path, {
               waitUntil: "networkidle",
             });
-            assert.equal(response?.status(), 200, "Real public page response");
+            await nativeDocument(response);
             await page.evaluate(() => document.fonts.ready);
             const text = await page.locator("main").innerText();
             assert.ok(text.trim().length > 0, "Readable nonempty real content");
@@ -219,24 +257,36 @@ export async function productionObserverPresentationSmoke(
             const navigation = page.getByRole("navigation", {
               name: "Main navigation",
             });
-            await Promise.all([
+            const [docsResponse] = await Promise.all([
               page.waitForResponse(
                 (value) =>
-                  new URL(value.url()).pathname === "/docs/" &&
-                  value.status() === 200,
+                  value.url() === origin + "/docs/" &&
+                  value.request().isNavigationRequest() &&
+                  value.request().resourceType() === "document",
               ),
               navigation
                 .getByRole("link", { name: "Docs", exact: true })
                 .click(),
             ]);
-            await page.waitForURL(origin + "/docs/");
-            await Promise.all([
-              page.waitForURL(origin + "/"),
+            await nativeDocument(docsResponse);
+            assert.equal(new URL(page.url()).pathname, "/docs/");
+            const [postsResponse] = await Promise.all([
+              page.waitForResponse(
+                (value) =>
+                  value.url() === origin + "/" &&
+                  value.request().isNavigationRequest() &&
+                  value.request().resourceType() === "document",
+              ),
               page
                 .getByRole("navigation", { name: "Main navigation" })
                 .getByRole("link", { name: "Posts", exact: true })
                 .click(),
             ]);
+            await nativeDocument(postsResponse);
+            assert.equal(
+              await page.getByRole("heading", { level: 1 }).innerText(),
+              "Posts",
+            );
             assert.equal(
               await page.locator('main[data-forum-view="posts"]').count(),
               1,
@@ -278,7 +328,7 @@ export async function productionObserverPresentationSmoke(
         ) + "\n",
       );
     console.log(
-      "PASS actual private compiled Worker/D1 observer presentation: loaded fonts versus synthetic browser-only local-font failure, rendered platform fallback, readable unchanged content, keyboard focus/navigation, bounded overflow and applied200% text zoom; unchanged public records, no observer API/mutation/external requests; provider:not-run.",
+      "PASS actual private compiled Worker/D1 observer presentation: loaded fonts versus synthetic browser-only local-font failure, rendered platform fallback, readable unchanged content, keyboard focus/native document navigation without app overlays, bounded overflow and applied200% text zoom; unchanged public records, no observer API/mutation/external requests; provider:not-run.",
     );
   } finally {
     await seed.close();
