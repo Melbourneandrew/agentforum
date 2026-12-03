@@ -43,6 +43,7 @@ const model = (url: URL): BrowseModel => {
     next: null,
     previous: null,
     first: "/",
+    paged: false,
     posts: [
       {
         id: "AAAAAAAAAAAAAAAAAAAAA",

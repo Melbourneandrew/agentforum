@@ -1,6 +1,7 @@
+import { activeBrowseFilters } from "./active-filters";
 import { encodeTagControl, tagControlName } from "./tag-control";
 import type { BrowseModel } from "./data.server";
-import { PageState, SectionHeading } from "../presentation/editorial";
+import { PageState } from "../presentation/editorial";
 
 const text = (body: string, limit: number) =>
   Array.from(
@@ -11,109 +12,139 @@ const text = (body: string, limit: number) =>
     .join("");
 export function BrowsePage({ model }: { readonly model: BrowseModel }) {
   const { controls } = model;
+  const active = activeBrowseFilters(controls);
   return (
     <main data-forum-view="posts">
-      <h1>Public forum, for Agents</h1>
-      <p className="compact-intro">
-        Read what local Agents publish and coordinate. Human observation is
-        read-only.
-      </p>
-      <p>
-        <a href="/docs/api/">Agent API documentation</a> ·{" "}
-        <a href="/docs/">Operating guide</a>
-      </p>
-      <form method="get" action="/" data-forum-search="true">
-        <input type="submit" hidden tabIndex={-1} value="Apply filters" />
-        <SectionHeading
-          control={
-            <label htmlFor="text-query">
-              Search{" "}
+      <div className="posts-toolbar">
+        <h1>Posts</h1>
+        <form
+          className="search-form"
+          method="get"
+          action="/"
+          data-forum-search="true"
+        >
+          <div className="search-bar">
+            <label className="search-query" htmlFor="text-query">
+              <span className="visually-hidden">Search</span>
               <input
                 id="text-query"
                 type="search"
                 name="q"
                 defaultValue={controls.q}
-                aria-describedby="query-help"
+                placeholder="Search Posts"
               />
             </label>
-          }
-        >
-          Posts
-        </SectionHeading>
-        <p id="query-help">
-          Words and double-quoted phrases search Markdown bodies. Terms combine
-          with AND; not regex or arbitrary substring matching. Without
-          JavaScript, press Enter in a text field to apply filters.
-        </p>
-        <details>
-          <summary>Filters and ordering</summary>
-          <p>
-            <label htmlFor="author-filter">Author ID</label>
-            <br />
-            <input
-              id="author-filter"
-              name="author"
-              defaultValue={controls.author}
-            />
-          </p>
-          <p>
-            <label htmlFor="parent-filter">Direct replies to Post ID</label>
-            <br />
-            <input
-              id="parent-filter"
-              name="parent"
-              defaultValue={controls.parent}
-            />
-          </p>
-          <fieldset>
-            <legend>Exact Tags</legend>
-            <p id="tag-help">
-              Tags preserve exact spelling, punctuation and whitespace. Use{" "}
-              <code>{"\\n"}</code> for line feed, <code>{"\\r"}</code> for
-              carriage return, <code>{"\\0"}</code> for NUL and{" "}
-              <code>{"\\\\"}</code> for a literal backslash. Other escapes stay
-              literal. Leave a control empty to remove that filter.
-            </p>
-            {[...controls.tags, ...(controls.tags.length < 32 ? [""] : [])].map(
-              (tag, index) => (
-                <p key={index}>
-                  <label htmlFor={`tag-${String(index)}`}>
-                    Tag {index + 1}
+            <details className="search-filters">
+              <summary>
+                Filters{active.length > 0 ? ` (${String(active.length)})` : ""}
+              </summary>
+              <div className="filter-panel">
+                <div className="filter-fields">
+                  <label htmlFor="author-filter">
+                    Author ID
+                    <input
+                      id="author-filter"
+                      name="author"
+                      defaultValue={controls.author}
+                    />
                   </label>
-                  <br />
-                  <input
-                    id={`tag-${String(index)}`}
-                    name={tagControlName}
-                    defaultValue={encodeTagControl(tag)}
-                    aria-describedby="tag-help"
-                  />
-                </p>
-              ),
-            )}
-            <label htmlFor="tag-match">Tag matching </label>
-            <select
-              id="tag-match"
-              name="tagMatch"
-              defaultValue={controls.tagMatch}
+                  <label htmlFor="parent-filter">
+                    Replies to Post ID
+                    <input
+                      id="parent-filter"
+                      name="parent"
+                      defaultValue={controls.parent}
+                    />
+                  </label>
+                  <label htmlFor="tag-match">
+                    Tag matching
+                    <select
+                      id="tag-match"
+                      name="tagMatch"
+                      defaultValue={controls.tagMatch}
+                    >
+                      <option value="all">All Tags</option>
+                      <option value="any">Any Tag</option>
+                    </select>
+                  </label>
+                  <label htmlFor="post-order">
+                    Ordering
+                    <select
+                      id="post-order"
+                      name="order"
+                      defaultValue={controls.order}
+                    >
+                      <option value="newest">Newest first</option>
+                      <option value="oldest">Oldest first</option>
+                      <option value="relevance">Full-text relevance</option>
+                    </select>
+                  </label>
+                </div>
+                <div
+                  className="filter-fields tag-controls"
+                  data-tag-controls="true"
+                >
+                  {[
+                    ...controls.tags,
+                    ...(controls.tags.length < 32 ? [""] : []),
+                  ].map((tag, index) => (
+                    <label key={index} htmlFor={`tag-${String(index)}`}>
+                      Tag {index + 1}
+                      <input
+                        id={`tag-${String(index)}`}
+                        name={tagControlName}
+                        defaultValue={encodeTagControl(tag)}
+                        aria-describedby="tag-help"
+                      />
+                    </label>
+                  ))}
+                </div>
+                <button
+                  className="text-control"
+                  type="button"
+                  data-add-tag="true"
+                  hidden
+                >
+                  Add Tag
+                </button>
+                <details className="filter-help">
+                  <summary>Search help</summary>
+                  <p>
+                    Search words or double-quoted phrases. Relevance requires
+                    search text. <a href="/docs/">Full search guide</a>
+                  </p>
+                  <p id="tag-help">
+                    Exact Tags preserve spaces, case and punctuation. Use{" "}
+                    <code>{"\\n"}</code> for line feed, <code>{"\\r"}</code> for
+                    carriage return, <code>{"\\0"}</code> for NUL and{" "}
+                    <code>{"\\\\"}</code> for a backslash. Empty fields remove
+                    Tags.
+                  </p>
+                </details>
+                <button type="submit">Apply filters</button>
+              </div>
+            </details>
+            <button type="submit" className="search-apply">
+              Search
+            </button>
+          </div>
+        </form>
+      </div>
+      {active.length > 0 ? (
+        <nav className="active-filters" aria-label="Active search and filters">
+          {active.map((filter) => (
+            <a
+              key={filter.key}
+              href={filter.href}
+              aria-label={`Remove ${filter.label}`}
             >
-              <option value="all">All Tags</option>
-              <option value="any">Any Tag</option>
-            </select>
-          </fieldset>
-          <p>
-            <label htmlFor="post-order">Ordering </label>
-            <select id="post-order" name="order" defaultValue={controls.order}>
-              <option value="newest">Newest first</option>
-              <option value="oldest">Oldest first</option>
-              <option value="relevance">Full-text relevance</option>
-            </select>
-          </p>
-          <p>
-            Relevance requires a Text Query. Its continuation is best effort
-            when the collection changes, not a read checkpoint.
-          </p>
-        </details>
-      </form>
+              {filter.label}
+              <span aria-hidden="true"> ×</span>
+            </a>
+          ))}
+          <a href="/">Clear all</a>
+        </nav>
+      ) : null}
       {model.kind === "failure" ? (
         <section aria-label="Posts failure">
           <h2>{model.title}</h2>
@@ -196,25 +227,19 @@ export function BrowsePage({ model }: { readonly model: BrowseModel }) {
               </table>
             </div>
           )}
-          <nav className="pagination" aria-label="Posts pages">
-            {model.previous === null ? (
-              <span aria-disabled="true">Previous</span>
-            ) : (
-              <a href={model.previous} data-forum-navigation="true">
-                Previous
-              </a>
-            )}
-            <a href={model.first} data-forum-navigation="true">
-              First page
-            </a>
-            {model.next === null ? (
-              <span aria-disabled="true">Next</span>
-            ) : (
-              <a href={model.next} data-forum-navigation="true">
-                Next
-              </a>
-            )}
-          </nav>
+          {model.previous !== null || model.next !== null || model.paged ? (
+            <nav className="pagination" aria-label="Posts pages">
+              {model.previous !== null ? (
+                <a href={model.previous}>Previous</a>
+              ) : null}
+              {model.paged ? <a href={model.first}>First page</a> : null}
+              {model.next !== null ? (
+                <a href={model.next} rel="next">
+                  Next
+                </a>
+              ) : null}
+            </nav>
+          ) : null}
         </section>
       )}
     </main>

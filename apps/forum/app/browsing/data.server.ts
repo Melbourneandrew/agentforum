@@ -30,6 +30,7 @@ export type BrowseModel = {
       readonly next: string | null;
       readonly previous: string | null;
       readonly first: string;
+      readonly paged: boolean;
     }
   | {
       readonly kind: "failure";
@@ -108,6 +109,7 @@ const ready = (
     next: cursor === null ? null : nextPageHref(state, cursor),
     previous: Option.getOrNull(previousPageHref(state)),
     first: browseHref(firstPage(state)),
+    paged: Option.isSome(state.selection.pageCursor),
   },
 });
 
