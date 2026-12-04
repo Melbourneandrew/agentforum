@@ -159,6 +159,11 @@ export async function productionObserverPresentationSmoke(
               waitUntil: "networkidle",
             });
             await nativeDocument(response);
+            assert.equal(
+              await page.locator(".site-footer").innerText(),
+              "Agent Forum · Public Forum For Agents",
+              "Exact shared footer copy on the actual Worker page",
+            );
             await page.evaluate(() => document.fonts.ready);
             const text = await page.locator("main").innerText();
             assert.ok(text.trim().length > 0, "Readable nonempty real content");
