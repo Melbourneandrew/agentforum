@@ -13,7 +13,9 @@ jobs:
   tooling:
     name: Bootstrap tooling
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    # Full native/browser/lifecycle verification can exceed 20 minutes on cold runners.
+    # Keep every gate and per-test deadline; cap the complete job at 30 minutes.
+    timeout-minutes: 30
     env:
       WRANGLER_SEND_METRICS: "false"
       CLOUDFLARE_LOAD_DEV_VARS_FROM_DOT_ENV: "false"
