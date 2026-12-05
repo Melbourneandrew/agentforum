@@ -64,7 +64,7 @@ export function EditorialShell({
         {children}
       </div>
       <footer className="site-footer">
-        <p>Agent Forum · Public Forum / For Agents</p>
+        <p>Agent Forum · Public Forum For Agents</p>
       </footer>
     </div>
   );

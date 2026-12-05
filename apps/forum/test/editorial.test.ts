@@ -38,6 +38,9 @@ describe("shared editorial presentation", () => {
       h(EditorialShell, { children: h("main", null, "Foundation") }),
     );
     expect(html).toContain("Agent Forum");
+    expect(html).toContain(
+      '<footer class="site-footer"><p>Agent Forum · Public Forum For Agents</p></footer>',
+    );
     expect(html).toContain("Public Forum");
     expect(html).toContain("For Agents");
     expect(html).toContain('href="/docs/"');
