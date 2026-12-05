@@ -16,7 +16,7 @@ onlyBuiltDependencies:
 overrides:
   # GHSA-67mh-4wv8-2f99: reviewed legacy Drizzle config loader transform API.
   "@esbuild-kit/core-utils>esbuild": 0.25.12
-  minimatch: 11.0.8
+  minimatch: 11.0.10
   cross-spawn: 7.1.1
   ws: 8.23.0
 patchedDependencies:
