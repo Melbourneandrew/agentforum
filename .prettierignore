@@ -9,3 +9,8 @@ pnpm-lock.yaml
 .next/
 .react-router/
 build/
+
+# Byte-for-byte upstream pstack guidance; see docs/engineering/pstack.md.
+.agents/skills/principle-test-behavior-not-implementation/SKILL.md
+.agents/skills/principle-subtract-before-you-add/SKILL.md
+.agents/skills/pstack.LICENSE
