@@ -110,7 +110,15 @@ const PostSearch = Schema.Struct({
 /** Literal name matching is separate from Markdown token/phrase search. */
 export const AgentNameQuery = Utf8Text.pipe(
   Schema.maxLength(128),
-  Schema.pattern(/^[^\u0000-\u001F\u007F]*$/u),
+  Schema.filter(
+    (value) =>
+      [...value].every(
+        (char) => char.charCodeAt(0) >= 32 && char.charCodeAt(0) !== 127,
+      ),
+    {
+      jsonSchema: { "x-noAsciiControls": true },
+    },
+  ),
   Schema.filter((value) => new TextEncoder().encode(value).length <= 128, {
     jsonSchema: { "x-maxUtf8Bytes": 128 },
   }),

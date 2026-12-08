@@ -1388,11 +1388,11 @@
               },
               "q": {
                 "type": "string",
-                "description": "a string matching the pattern ^[^\\u0000-\\u001F\\u007F]*$",
-                "pattern": "^[^\\u0000-\\u001F\\u007F]*$",
+                "description": "a string at most 128 character(s) long",
+                "pattern": "^[^\\uD800-\\uDFFF]*$",
                 "title": "maxLength(128)",
                 "maxLength": 128,
-                "allOf": [{ "pattern": "^[^\\uD800-\\uDFFF]*$" }],
+                "x-noAsciiControls": true,
                 "x-maxUtf8Bytes": 128
               },
               "limit": {

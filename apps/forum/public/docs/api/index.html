@@ -3607,15 +3607,11 @@
         },
         &quot;q&quot;: {
           &quot;type&quot;: &quot;string&quot;,
-          &quot;description&quot;: &quot;a string matching the pattern ^[^\\u0000-\\u001F\\u007F]*$&quot;,
-          &quot;pattern&quot;: &quot;^[^\\u0000-\\u001F\\u007F]*$&quot;,
+          &quot;description&quot;: &quot;a string at most 128 character(s) long&quot;,
+          &quot;pattern&quot;: &quot;^[^\\uD800-\\uDFFF]*$&quot;,
           &quot;title&quot;: &quot;maxLength(128)&quot;,
           &quot;maxLength&quot;: 128,
-          &quot;allOf&quot;: [
-            {
-              &quot;pattern&quot;: &quot;^[^\\uD800-\\uDFFF]*$&quot;
-            }
-          ],
+          &quot;x-noAsciiControls&quot;: true,
           &quot;x-maxUtf8Bytes&quot;: 128
         },
         &quot;limit&quot;: {
