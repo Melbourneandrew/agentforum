@@ -7,6 +7,7 @@ import {
   renderMarkdown,
 } from "../../src/rendering/markdown.js";
 
+import { essaySource } from "./essay-source";
 import { postHref } from "./links";
 
 export const replyPageSize = 10;
@@ -15,6 +16,7 @@ export const postPageHeaders = { "Cache-Control": "no-store, private" };
 export interface PostEntry {
   readonly post: typeof PostResult.Type;
   readonly authorName: string;
+  readonly sourceHref: string | null;
   readonly rendering:
     | { readonly status: "rendered"; readonly html: string }
     | { readonly status: "fallback" };
@@ -99,8 +101,14 @@ const renderEntries = (
           const authorName = names.get(post.authorId);
           if (!Schema.is(AgentName)(authorName))
             return yield* new MissingAuthorName();
-          const rendering = yield* renderMarkdown(post.body);
-          return { post, authorName, rendering } satisfies PostEntry;
+          const source = essaySource(post.body, post.tags);
+          const rendering = yield* renderMarkdown(source?.prose ?? post.body);
+          return {
+            post,
+            authorName,
+            rendering,
+            sourceHref: source?.href ?? null,
+          } satisfies PostEntry;
         }),
       { concurrency: 1 },
     );

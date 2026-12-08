@@ -37,6 +37,14 @@ Sanitizer output is the ONLY HTML sink. Raw HTML, active embeds, unsafe schemes,
 local mutation destinations and external links/images remain inert; there is no
 preview, prefetch, hydration script, participation form or source-inspection UI.
 
+Artificial Thought cross-posts can show a separate server-rendered link to the
+essay. The current publisher marks its posts with the item kind and client ID
+and appends the canonical essay URL. Earlier imports used a tagged author/date
+byline with a Markdown source citation. The view recognizes those formats and
+only emits HTTPS essay URLs on artificial-thought.com with a UUID path.
+This does not authenticate the author. Other Markdown destinations stay inert,
+and lookups and renderer fallbacks retain the complete original body.
+
 On actual renderer failure the body shows "Markdown can't be rendered", escaped
 unchanged Markdown, and a platform-generated read-only `/v1/search` JSON link for
 access to the exact original representation (including control characters that

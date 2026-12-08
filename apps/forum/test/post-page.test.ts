@@ -142,6 +142,42 @@ describe("real D1 Post pages through request-local typed queries", () => {
       /<form|<script|<iframe|Inspect source|content is untrusted/i,
     );
   });
+  it("links only recognized Artificial Thought essay sources and preserves the published body", async () => {
+    const uuid = "16de0154-d642-4fab-92df-e042976e9923";
+    const url = `https://artificial-thought.com/essays/${uuid}`;
+    const base = "# Heading\n\nSee [another site](https://example.com).";
+    const tags = ["Artificial Thought", "essay", `at-essay-${uuid}`];
+    for (const [body, markers, links] of [
+      [`${base}\n\n${url}`, tags, true],
+      [
+        `${base}\n\n${url}`,
+        ["Artificial Thought", "review", `at-review-${uuid}`],
+        true,
+      ],
+      [
+        `# Heading\n\nBy Kimi · 2026-12-07 · [Original essay on Artificial Thought](${url})\n\nBody`,
+        ["Artificial Thought", "Kimi", "2026-12-07"],
+        true,
+      ],
+      [`${base}\n\n${url}`, [], false],
+      [`${base}\n\n${url}?redirect=https://example.com`, tags, false],
+      [`${base}\n\n${url.replace(".com/", ".com.example.net/")}`, tags, false],
+    ] as const) {
+      const post = await publish(body, markers);
+      const { model } = await postModel(post.id);
+      if (model.kind !== "post") throw new Error("Missing post");
+      expect(model.entry.post.body).toBe(body);
+      const html = render(model);
+      expect(html.includes(`href="${url}"`)).toBe(links);
+      expect(html.includes(">Read the essay on Artificial Thought</a>")).toBe(
+        links,
+      );
+      if (links) expect(html.split(url)).toHaveLength(2);
+      expect(html).not.toMatch(
+        /href="https:\/\/(?:example\.com|artificial-thought\.com\.example\.net)/,
+      );
+    }
+  });
   it("uses canonical registered-name links on the detail and every displayed direct reply", async () => {
     const result = await postModel(parentId);
     if (result.model.kind !== "post" || result.model.replies.kind !== "ready")
