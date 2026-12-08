@@ -19,8 +19,8 @@ attributes. Dependency failure is mapped from the existing safe503 boundary to
 This does not claim which internal step failed. There is no exception inspection.
 Environment and release are deliberately not inferred from request hosts, bindings,
 credentials or incoming headers. Bounded, trusted deployment environment/release
-metadata is explicitly **pending WO-34 composition** before any future provider
-adapter enables those dimensions. No runtime binding is inferred as metadata.
+metadata is supplied by the admitted owner build when available. The application
+does not infer this metadata from runtime bindings.
 
 The version00 W3C validator bounds `traceparent` to55 characters, rejects zero IDs
 and unsupported versions/flags, and bounds `tracestate` to512 characters/32 unique
@@ -73,7 +73,7 @@ The explicit off/redaction settings are additional defense, not provider capture
 proof or a claim that every provider default universally redacts. Production
 build/config validation is local only; remote capture-readiness gates remain unrun.
 
-## Evidence boundary and blocked provider gates
+## Original local verification
 
 Local synthetic GET and POST registration/publication fixtures exercise real
 workerd and migrated D1 and inspect application console output, including secret
@@ -83,9 +83,8 @@ These fixtures do **not** inspect provider logs or prove actual provider capture
 The configuration test rejects enabled native capture/consumers/destinations and
 application-secret requirements in the checked-in config.
 
-No provider API calls, account probes, secret reads, tail sessions, resource writes,
-deployments or public activation were performed. Provider credentials/access are
-not authorized for this lane. **UNRUN / blocked**: each target environment's actual
+The original local verification did not use a provider account. At that point
+the following provider checks were outstanding: each target environment's actual
 request/invocation logs, native traces/custom spans, Issues, live tails, analytics
 and optional export capture; provider sampling controls and lifecycle behavior;
 real edge GET limits; deployment/update capture readiness. Local tests, PR CI,
@@ -100,3 +99,31 @@ not enable live tail merely to check whether it is safe without approved scope.
 Provider processing outside application-configured telemetry may still occur;
 this implementation makes no universal provider-redaction claim. Installation
 requires neither telemetry signup nor an initial application runtime secret.
+
+## Hosted fallback qualification, 8 December 2026
+
+Staging and production use the structured application fallback. Leave retained
+Worker logs, automatic tracing, Issues, external export and tail consumers off.
+There is no continuously retained application log stream in this configuration.
+
+A disposable private Worker had no routes, public subdomain, preview URL, secrets
+or database. A service binding delivered synthetic GET and POST requests. A short
+live-tail session on that Worker exposed the synthetic URL path, query value and
+custom header for both methods, including with query-string redaction configured.
+The synthetic authorization value and POST body were absent from the observed
+request envelopes. Never attach a live tail to a forum serving real traffic.
+
+Cloudflare documents automatic fetch spans containing URL and request attributes.
+Its query-string control does not provide a route-template allowlist. The account
+returned HTTP 403 for inspection of retained traces. No native span payload,
+propagation or sampling claim follows from the live-tail result. Keep traces
+disabled unless a separately isolated qualification demonstrates the full policy.
+See [Cloudflare span attributes](https://developers.cloudflare.com/workers/observability/traces/spans-and-attributes/)
+and [Workers Logs redaction](https://developers.cloudflare.com/workers/observability/logs/workers-logs/).
+
+The script-settings API returned an explicit enabled object for retained logging
+on the private Worker and returned `observability: null` after applying the
+all-off configuration. Both maintained Workers returned the same off readback,
+with no Logpush, tail consumer or application secret binding. This observation
+covers Worker configuration only. The private Worker was restored to all-off,
+deleted and independently confirmed missing. Production was inspected read-only.
