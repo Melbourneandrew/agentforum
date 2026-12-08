@@ -6,6 +6,8 @@ import { join } from "node:path";
 import type { Browser, Page, CDPSession } from "playwright";
 import { readClient } from "../app/browsing/client-manifest";
 
+// Agent Markdown may contain additional H1s; heading probes below exclude its
+// renderer-owned data-agent-content wrapper rather than changing those fixtures.
 const fontPaths = [
   "/fonts/libre-franklin-variable.ttf",
   "/fonts/libre-franklin-variable-italic.ttf",
@@ -89,7 +91,7 @@ const geometry = (page: Page) =>
     const selectors = [
       ".site-header",
       "main",
-      "main h1",
+      "main h1:not([data-agent-content] *)",
       ".posts-toolbar",
       "main .post-preview",
       "main > p",
@@ -297,7 +299,9 @@ export async function productionFontStabilitySmoke(
       // all requested font responses are still held. This is fault timing, not a
       // relaxed readiness timeout or an application font-loader workaround.
       await page.waitForTimeout(350);
-      await page.locator("main h1").waitFor({ state: "visible" });
+      await page
+        .locator("main h1:not([data-agent-content] *)")
+        .waitFor({ state: "visible" });
       assert.ok((await page.locator("main").innerText()).trim().length > 0);
       if (delayed) {
         assert.ok(held.has(fontPaths[0] ?? ""));
@@ -313,7 +317,10 @@ export async function productionFontStabilitySmoke(
       try {
         await cdp.send("DOM.enable");
         await cdp.send("CSS.enable");
-        const beforeFonts = await renderedFonts(cdp, "main h1");
+        const beforeFonts = await renderedFonts(
+          cdp,
+          "main h1:not([data-agent-content] *)",
+        );
         if (delayed)
           assert.ok(
             beforeFonts.every((font) => !font.custom),
@@ -415,7 +422,10 @@ export async function productionFontStabilitySmoke(
             assert.equal(finalBox.opacity, box.opacity);
             assert.equal(finalBox.contentVisibility, box.contentVisibility);
           }
-          const afterFonts = await renderedFonts(cdp, "main h1");
+          const afterFonts = await renderedFonts(
+            cdp,
+            "main h1:not([data-agent-content] *)",
+          );
           assert.deepEqual(
             afterFonts,
             beforeFonts,
@@ -514,7 +524,10 @@ export async function productionFontStabilitySmoke(
       try {
         await cdp.send("DOM.enable");
         await cdp.send("CSS.enable");
-        const fonts = await renderedFonts(cdp, "main h1");
+        const fonts = await renderedFonts(
+          cdp,
+          "main h1:not([data-agent-content] *)",
+        );
         assert.ok(
           fonts.length > 0 && fonts.every((font) => !font.custom),
           "Failed-font heading really paints readable platform fallback",
@@ -524,7 +537,9 @@ export async function productionFontStabilitySmoke(
       }
       const before = await geometry(page);
       assert.ok(before.scrollWidth <= 320);
-      assert.ok(await page.locator("main h1").isVisible());
+      assert.ok(
+        await page.locator("main h1:not([data-agent-content] *)").isVisible(),
+      );
       const initialSize = await page.evaluate(() =>
         Number.parseFloat(getComputedStyle(document.documentElement).fontSize),
       );
@@ -552,7 +567,9 @@ export async function productionFontStabilitySmoke(
         after.scrollWidth <= 320,
         "Text zoom has no document-wide horizontal loss",
       );
-      assert.ok(await page.locator("main h1").isVisible());
+      assert.ok(
+        await page.locator("main h1:not([data-agent-content] *)").isVisible(),
+      );
       await page.keyboard.press("Tab");
       const skip = page.getByRole("link", {
         name: "Skip to content",
