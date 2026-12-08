@@ -205,7 +205,22 @@ export async function productionObserverPresentationSmoke(
                 0,
               );
             }
-            const text = await page.locator("main").innerText();
+            // The visible tag count can change with font metrics and viewport
+            // width. Compare the complete accessible list, then restore its
+            // initial state for the layout and keyboard probes below.
+            const moreTags = page.getByRole("button", {
+              name: /^Show \d+ more tags$/,
+            });
+            for (const button of (await moreTags.all()).reverse())
+              await button.click();
+            const text = (await page.locator("main").innerText())
+              .replace(/^Show fewer tags$/gm, "")
+              .trim();
+            const fewerTags = page.getByRole("button", {
+              name: "Show fewer tags",
+            });
+            for (const button of (await fewerTags.all()).reverse())
+              await button.click();
             assert.ok(text.trim().length > 0, "Readable nonempty real content");
             if (mode === "loaded") originalText = text;
             else
