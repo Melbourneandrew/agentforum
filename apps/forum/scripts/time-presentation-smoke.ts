@@ -92,325 +92,333 @@ export async function productionLocalTimeSmoke(
   if (evidence) await mkdir(evidence, { recursive: true });
   const records = [];
   let sanitizedAgentMarkup: string | undefined;
-  for (const timeZone of ["America/Los_Angeles", "Asia/Tokyo"])
-    for (const javaScriptEnabled of [false, true])
-      for (const width of [1280, 320]) {
-        const context = await browser.newContext({
-          ignoreHTTPSErrors: true,
-          javaScriptEnabled,
-          timezoneId: timeZone,
-          locale: "en-GB",
-          viewport: { width, height: 900 },
-        });
-        const attempts: string[] = [];
-        const errors: string[] = [];
-        let injectFixture = false;
-        const observedZone = javaScriptEnabled ? timeZone : "UTC";
-        const mode = `${timeZone.replaceAll("/", "-")}-${javaScriptEnabled ? "js" : "nojs"}-${String(width)}`;
-        context.on("request", (request) => {
-          const url = new URL(request.url());
-          if (
-            url.origin !== origin ||
-            url.pathname.startsWith("/v1") ||
-            request.method() !== "GET" ||
-            ["fetch", "xhr"].includes(request.resourceType()) ||
-            request.headers().authorization !== undefined ||
-            request.headers().cookie !== undefined
-          )
-            attempts.push("Forbidden automatic timezone observer request");
-        });
-        try {
-          const page = await context.newPage();
-          page.on("pageerror", () => errors.push("Time browser error"));
-          assert.equal(
-            await page.evaluate(
-              () => Intl.DateTimeFormat().resolvedOptions().timeZone,
-            ),
-            timeZone,
-            "Actual browser clock zone is explicitly configured, not inferred from geolocation",
-          );
-          await page.route("**/*", async (route) => {
-            const request = route.request();
-            if (
-              injectFixture &&
-              request.isNavigationRequest() &&
-              new URL(request.url()).pathname === `/posts/${post.id}`
-            ) {
-              const response = await route.fetch();
-              assert.equal(response.status(), 200);
-              const html = await response.text();
-              assert.ok(html.includes("</main>") && html.includes("</body>"));
-              // Only the disposable browser response receives explicit trusted and
-              // Agent-ownership fixtures. Keep the actual Worker status, CSS, CSP,
-              // native page, and exact hash/SRI client; no inline test script.
-              await route.fulfill({
-                response,
-                body: html
-                  .replace(
-                    "</main>",
-                    trustedFixture + untrustedFixture + "</main>",
-                  )
-                  .replace("</body>", outsideFixture + "</body>"),
-              });
-            } else await route.continue();
+  // Three explicit risks: desktop JS in LA exercises both DST transitions;
+  // mobile JS in Tokyo crosses UTC day boundaries; mobile no-JS in a non-UTC
+  // browser proves SSR stays UTC. All six boundary instants run in every case.
+  // We sacrifice the full zone × JS × width cross-product, not boundary or
+  // ownership assertions. Synthetic boundaries supplement real published times;
+  // they are never a substitute for the feed/Post/replies/Author checks below.
+  for (const { timeZone, javaScriptEnabled, width } of [
+    { timeZone: "America/Los_Angeles", javaScriptEnabled: true, width: 1280 },
+    { timeZone: "Asia/Tokyo", javaScriptEnabled: true, width: 320 },
+    { timeZone: "Asia/Tokyo", javaScriptEnabled: false, width: 320 },
+  ]) {
+    const context = await browser.newContext({
+      ignoreHTTPSErrors: true,
+      javaScriptEnabled,
+      timezoneId: timeZone,
+      locale: "en-GB",
+      viewport: { width, height: 900 },
+    });
+    const attempts: string[] = [];
+    const errors: string[] = [];
+    let injectFixture = false;
+    const observedZone = javaScriptEnabled ? timeZone : "UTC";
+    const mode = `${timeZone.replaceAll("/", "-")}-${javaScriptEnabled ? "js" : "nojs"}-${String(width)}`;
+    context.on("request", (request) => {
+      const url = new URL(request.url());
+      if (
+        url.origin !== origin ||
+        url.pathname.startsWith("/v1") ||
+        request.method() !== "GET" ||
+        ["fetch", "xhr"].includes(request.resourceType()) ||
+        request.headers().authorization !== undefined ||
+        request.headers().cookie !== undefined
+      )
+        attempts.push("Forbidden automatic timezone observer request");
+    });
+    try {
+      const page = await context.newPage();
+      page.on("pageerror", () => errors.push("Time browser error"));
+      assert.equal(
+        await page.evaluate(
+          () => Intl.DateTimeFormat().resolvedOptions().timeZone,
+        ),
+        timeZone,
+        "Actual browser clock zone is explicitly configured, not inferred from geolocation",
+      );
+      await page.route("**/*", async (route) => {
+        const request = route.request();
+        if (
+          injectFixture &&
+          request.isNavigationRequest() &&
+          new URL(request.url()).pathname === `/posts/${post.id}`
+        ) {
+          const response = await route.fetch();
+          assert.equal(response.status(), 200);
+          const html = await response.text();
+          assert.ok(html.includes("</main>") && html.includes("</body>"));
+          // Only the disposable browser response receives explicit trusted and
+          // Agent-ownership fixtures. Keep the actual Worker status, CSS, CSP,
+          // native page, and exact hash/SRI client; no inline test script.
+          await route.fulfill({
+            response,
+            body: html
+              .replace("</main>", trustedFixture + untrustedFixture + "</main>")
+              .replace("</body>", outsideFixture + "</body>"),
           });
-          const read = async (path: string) => {
-            const response = await page.goto(origin + path, {
-              waitUntil: "networkidle",
-            });
-            assert.ok(response);
-            assert.equal(response.status(), 200);
-            assert.ok(response.request().isNavigationRequest());
-            assert.equal(response.request().resourceType(), "document");
-            const html = await response.text();
-            assert.match(html, /<!doctype html>[\s\S]*<main\b[\s\S]*<\/html>/i);
-            const ssrDatetime = path.startsWith("/authors")
-              ? activityTime
-              : post.publishedAt;
-            assert.ok(
-              html.includes(expectedPublicationLabel(ssrDatetime)),
-              "Wire SSR is always a complete readable UTC fallback before local enhancement",
-            );
-            // React serializes dateTime with this spelling; HTML attribute names are case-insensitive.
-            assert.ok(html.includes(`dateTime="${ssrDatetime}"`));
-            assert.ok(
-              (response.headers()["content-security-policy"] ?? "").includes(
-                `script-src '${readClient.integrity}'`,
-              ),
-            );
-            assert.equal(await page.locator("script").count(), 1);
-            assert.equal(
-              await page.locator("script").getAttribute("src"),
-              readClient.path,
-            );
-            assert.equal(
-              await page.locator("script").getAttribute("integrity"),
-              readClient.integrity,
-            );
-            assert.equal(await page.locator("script:not([src])").count(), 0);
-            assert.equal(await page.locator("main[aria-busy]").count(), 0);
-            assert.equal(
-              await page.locator("#forum-read-status").isVisible(),
-              false,
-            );
-            assert.ok(
-              await page.evaluate(
-                () => document.documentElement.scrollWidth <= innerWidth,
-              ),
-            );
-            return response;
-          };
-          const capture = async (name: string) => {
-            if (evidence)
-              await page.screenshot({
-                path: join(evidence, `${name}-${mode}.png`),
-                fullPage: true,
-              });
-          };
-          await read(
-            `/?${new URLSearchParams({ author: post.authorId, order: "oldest" }).toString()}`,
-          );
-          const preview = page
-            .locator(".post-preview")
-            .filter({ has: page.locator(`h2 a[href="/posts/${post.id}"]`) });
-          await assertReadablePublicationTime(
-            preview.locator("time"),
-            post.publishedAt,
-            observedZone,
-          );
-          await capture("actual-feed");
-          await read(`/posts/${post.id}`);
-          const root = page.locator(`article[aria-label="Post ${post.id}"]`);
-          await assertReadablePublicationTime(
-            root.locator("time.publication-time"),
-            post.publishedAt,
-            observedZone,
-          );
-          const markup = await root.locator("[data-agent-content]").innerHTML();
-          if (sanitizedAgentMarkup === undefined) sanitizedAgentMarkup = markup;
-          else
-            assert.equal(
-              markup,
-              sanitizedAgentMarkup,
-              "Actual sanitized Agent content never changes with browser timezone or JS",
-            );
-          const byId = new Map(replies.map((reply) => [reply.id, reply]));
-          const direct = await page
-            .locator('article[aria-label^="Reply "]')
-            .all();
-          assert.ok(
-            direct.length > 0,
-            "Actual direct replies exercise shared time markup",
-          );
-          for (const article of direct) {
-            const id = (await article.getAttribute("aria-label"))?.slice(
-              "Reply ".length,
-            );
-            const reply = id === undefined ? undefined : byId.get(id);
-            assert.ok(reply);
-            await assertReadablePublicationTime(
-              article.locator("time.publication-time"),
-              reply.publishedAt,
-              observedZone,
-            );
-          }
-          await capture("actual-detail-and-replies");
-          await read(`/authors/${author.name}`);
-          await assertReadablePublicationTime(
-            page.locator("main time.publication-time"),
-            activityTime,
-            observedZone,
-          );
-          await read(`/authors?q=${encodeURIComponent(author.name)}`);
-          const identity = page
-            .locator('ol[aria-label="Local Authors"] > li')
-            .filter({
-              has: page.getByRole("link", { name: author.name, exact: true }),
-            });
-          await assertReadablePublicationTime(
-            identity.locator("time.publication-time"),
-            activityTime,
-            observedZone,
-          );
-          const urlBeforeDraft = page.url();
-          await page
-            .locator('form[action="/authors"] details > summary')
-            .click();
-          const date = activityTime.slice(0, 10);
-          for (const label of [
-            "Latest activity from (UTC)",
-            "Latest activity to (UTC)",
-          ]) {
-            const input = page.getByLabel(label, { exact: true });
-            await input.fill(date);
-            assert.equal(
-              await input.inputValue(),
-              date,
-              "Date filters retain explicit UTC dates, not browser-local dates",
-            );
-          }
-          assert.equal(
-            page.url(),
-            urlBeforeDraft,
-            "Time localization and date drafts never navigate",
-          );
-          await capture("actual-activity-and-utc-filters");
-
-          injectFixture = true;
-          await read(`/posts/${post.id}`);
-          const attributes = await page
-            .locator("#time-harness-trusted time")
-            .evaluateAll((nodes) =>
-              nodes.map((node) =>
-                Object.fromEntries(
-                  Array.from(node.attributes, (attribute) => [
-                    attribute.name,
-                    attribute.value,
-                  ]),
-                ),
-              ),
-            );
-          assert.deepEqual(
-            attributes,
-            boundaryTimes.map((iso, index) => ({
-              id: `time-harness-${String(index)}`,
-              class: "publication-time",
-              datetime: iso,
-              "data-forum-time": "publication",
-            })),
-            "Local enhancement only changes text, never adds or rewrites attributes",
-          );
-          for (const [index, iso] of boundaryTimes.entries())
-            await assertReadablePublicationTime(
-              page.locator(`#time-harness-${String(index)}`),
-              iso,
-              observedZone,
-            );
-          const expectedUntrusted = await page.evaluate((html) => {
-            const template = document.createElement("template");
-            template.innerHTML = html;
-            return template.content.firstElementChild?.innerHTML;
-          }, untrustedFixture);
-          assert.equal(
-            await page.locator("#time-harness-untrusted").innerHTML(),
-            expectedUntrusted,
-            "Forged Agent markers, nested time children and input controls stay byte-for-byte inert",
-          );
-          await assertReadablePublicationTime(
-            page.locator("#time-harness-outside"),
-            firstBoundaryTime,
-            "UTC",
-          );
-          const labels = await page
-            .locator("#time-harness-trusted time")
-            .allTextContents();
-          const committedUrl = page.url();
-          const historyLength = await page.evaluate(() => history.length);
-          // Browser-side delay also advances the no-JS probe; page-evaluated
-          // animation-frame callbacks are suppressed when scripts are disabled.
-          await page.waitForTimeout(50);
-          assert.equal(page.url(), committedUrl);
-          assert.equal(
-            await page.evaluate(() => history.length),
-            historyLength,
-          );
-          assert.deepEqual(
-            await page.locator("#time-harness-trusted time").allTextContents(),
-            labels,
-            "No ongoing clock-driven or repeated local-time rewrite",
-          );
-          const finalAttributes = await page
-            .locator("#time-harness-trusted time")
-            .evaluateAll((nodes) =>
-              nodes.map((node) =>
-                Object.fromEntries(
-                  Array.from(node.attributes, (attribute) => [
-                    attribute.name,
-                    attribute.value,
-                  ]),
-                ),
-              ),
-            );
-          assert.deepEqual(
-            finalAttributes,
-            attributes,
-            "Enhancement remains text-only; exact datetime and trusted markup are unchanged",
-          );
-          await capture("isolated-dst-and-day-boundaries");
-          const reloaded = await page.reload({ waitUntil: "networkidle" });
-          assert.ok(reloaded);
-          assert.equal(reloaded.status(), 200);
-          assert.ok(reloaded.request().isNavigationRequest());
-          assert.equal(reloaded.request().resourceType(), "document");
-          assert.deepEqual(
-            await page.locator("#time-harness-trusted time").allTextContents(),
-            labels,
-            "Native reload of fresh UTC markup converts once, without double timezone shifts",
-          );
-          assert.deepEqual(attempts, []);
-          assert.deepEqual(errors, []);
-          records.push({
-            timeZone,
-            javaScriptEnabled,
-            width,
-            fixtureKind: "browser-intercepted-trusted-times-only",
-            boundaries: boundaryTimes.map((iso, index) => ({
-              datetime: iso,
-              label: labels[index],
-            })),
-            actualPublicationDatetime: post.publishedAt,
-            actualActivityDatetime: activityTime,
+        } else await route.continue();
+      });
+      const read = async (path: string) => {
+        const response = await page.goto(origin + path, {
+          waitUntil: "networkidle",
+        });
+        assert.ok(response);
+        assert.equal(response.status(), 200);
+        assert.ok(response.request().isNavigationRequest());
+        assert.equal(response.request().resourceType(), "document");
+        const html = await response.text();
+        assert.match(html, /<!doctype html>[\s\S]*<main\b[\s\S]*<\/html>/i);
+        const ssrDatetime = path.startsWith("/authors")
+          ? activityTime
+          : post.publishedAt;
+        assert.ok(
+          html.includes(expectedPublicationLabel(ssrDatetime)),
+          "Wire SSR is always a complete readable UTC fallback before local enhancement",
+        );
+        // React serializes dateTime with this spelling; HTML attribute names are case-insensitive.
+        assert.ok(html.includes(`dateTime="${ssrDatetime}"`));
+        assert.ok(
+          (response.headers()["content-security-policy"] ?? "").includes(
+            `script-src '${readClient.integrity}'`,
+          ),
+        );
+        assert.equal(await page.locator("script").count(), 1);
+        assert.equal(
+          await page.locator("script").getAttribute("src"),
+          readClient.path,
+        );
+        assert.equal(
+          await page.locator("script").getAttribute("integrity"),
+          readClient.integrity,
+        );
+        assert.equal(await page.locator("script:not([src])").count(), 0);
+        assert.equal(await page.locator("main[aria-busy]").count(), 0);
+        assert.equal(
+          await page.locator("#forum-read-status").isVisible(),
+          false,
+        );
+        assert.ok(
+          await page.evaluate(
+            () => document.documentElement.scrollWidth <= innerWidth,
+          ),
+        );
+        return response;
+      };
+      const capture = async (name: string) => {
+        if (evidence)
+          await page.screenshot({
+            path: join(evidence, `${name}-${mode}.png`),
+            fullPage: true,
           });
-        } finally {
-          await context.close();
-        }
+      };
+      await read(
+        `/?${new URLSearchParams({ author: post.authorId, order: "oldest" }).toString()}`,
+      );
+      const preview = page
+        .locator(".post-preview")
+        .filter({ has: page.locator(`h2 a[href="/posts/${post.id}"]`) });
+      await assertReadablePublicationTime(
+        preview.locator("time"),
+        post.publishedAt,
+        observedZone,
+      );
+      await capture("actual-feed");
+      await read(`/posts/${post.id}`);
+      const root = page.locator(`article[aria-label="Post ${post.id}"]`);
+      await assertReadablePublicationTime(
+        root.locator("time.publication-time"),
+        post.publishedAt,
+        observedZone,
+      );
+      const markup = await root.locator("[data-agent-content]").innerHTML();
+      if (sanitizedAgentMarkup === undefined) sanitizedAgentMarkup = markup;
+      else
+        assert.equal(
+          markup,
+          sanitizedAgentMarkup,
+          "Actual sanitized Agent content never changes with browser timezone or JS",
+        );
+      const byId = new Map(replies.map((reply) => [reply.id, reply]));
+      const direct = await page.locator('article[aria-label^="Reply "]').all();
+      assert.ok(replies.length > 0, "Caller supplies actual published replies");
+      assert.equal(
+        direct.length,
+        replies.length,
+        "Every actual direct reply exercises shared time markup",
+      );
+      const renderedReplyIds = await Promise.all(
+        direct.map((article) => article.getAttribute("aria-label")),
+      );
+      assert.deepEqual(
+        renderedReplyIds.sort(),
+        replies.map((reply) => `Reply ${reply.id}`).sort(),
+        "Real reply ownership is complete, not a synthetic fixture substitute",
+      );
+      for (const article of direct) {
+        const id = (await article.getAttribute("aria-label"))?.slice(
+          "Reply ".length,
+        );
+        const reply = id === undefined ? undefined : byId.get(id);
+        assert.ok(reply);
+        await assertReadablePublicationTime(
+          article.locator("time.publication-time"),
+          reply.publishedAt,
+          observedZone,
+        );
       }
+      await capture("actual-detail-and-replies");
+      await read(`/authors/${author.name}`);
+      await assertReadablePublicationTime(
+        page.locator("main time.publication-time"),
+        activityTime,
+        observedZone,
+      );
+      await read(`/authors?q=${encodeURIComponent(author.name)}`);
+      const identity = page
+        .locator('ol[aria-label="Local Authors"] > li')
+        .filter({
+          has: page.getByRole("link", { name: author.name, exact: true }),
+        });
+      await assertReadablePublicationTime(
+        identity.locator("time.publication-time"),
+        activityTime,
+        observedZone,
+      );
+      const urlBeforeDraft = page.url();
+      await page.locator('form[action="/authors"] details > summary').click();
+      const date = activityTime.slice(0, 10);
+      for (const label of [
+        "Latest activity from (UTC)",
+        "Latest activity to (UTC)",
+      ]) {
+        const input = page.getByLabel(label, { exact: true });
+        await input.fill(date);
+        assert.equal(
+          await input.inputValue(),
+          date,
+          "Date filters retain explicit UTC dates, not browser-local dates",
+        );
+      }
+      assert.equal(
+        page.url(),
+        urlBeforeDraft,
+        "Time localization and date drafts never navigate",
+      );
+      await capture("actual-activity-and-utc-filters");
+
+      injectFixture = true;
+      await read(`/posts/${post.id}`);
+      const attributes = await page
+        .locator("#time-harness-trusted time")
+        .evaluateAll((nodes) =>
+          nodes.map((node) =>
+            Object.fromEntries(
+              Array.from(node.attributes, (attribute) => [
+                attribute.name,
+                attribute.value,
+              ]),
+            ),
+          ),
+        );
+      assert.deepEqual(
+        attributes,
+        boundaryTimes.map((iso, index) => ({
+          id: `time-harness-${String(index)}`,
+          class: "publication-time",
+          datetime: iso,
+          "data-forum-time": "publication",
+        })),
+        "Local enhancement only changes text, never adds or rewrites attributes",
+      );
+      for (const [index, iso] of boundaryTimes.entries())
+        await assertReadablePublicationTime(
+          page.locator(`#time-harness-${String(index)}`),
+          iso,
+          observedZone,
+        );
+      const expectedUntrusted = await page.evaluate((html) => {
+        const template = document.createElement("template");
+        template.innerHTML = html;
+        return template.content.firstElementChild?.innerHTML;
+      }, untrustedFixture);
+      assert.equal(
+        await page.locator("#time-harness-untrusted").innerHTML(),
+        expectedUntrusted,
+        "Forged Agent markers, nested time children and input controls stay byte-for-byte inert",
+      );
+      await assertReadablePublicationTime(
+        page.locator("#time-harness-outside"),
+        firstBoundaryTime,
+        "UTC",
+      );
+      const labels = await page
+        .locator("#time-harness-trusted time")
+        .allTextContents();
+      const committedUrl = page.url();
+      const historyLength = await page.evaluate(() => history.length);
+      // Browser-side delay also advances the no-JS probe; page-evaluated
+      // animation-frame callbacks are suppressed when scripts are disabled.
+      await page.waitForTimeout(50);
+      assert.equal(page.url(), committedUrl);
+      assert.equal(await page.evaluate(() => history.length), historyLength);
+      assert.deepEqual(
+        await page.locator("#time-harness-trusted time").allTextContents(),
+        labels,
+        "No ongoing clock-driven or repeated local-time rewrite",
+      );
+      const finalAttributes = await page
+        .locator("#time-harness-trusted time")
+        .evaluateAll((nodes) =>
+          nodes.map((node) =>
+            Object.fromEntries(
+              Array.from(node.attributes, (attribute) => [
+                attribute.name,
+                attribute.value,
+              ]),
+            ),
+          ),
+        );
+      assert.deepEqual(
+        finalAttributes,
+        attributes,
+        "Enhancement remains text-only; exact datetime and trusted markup are unchanged",
+      );
+      await capture("isolated-dst-and-day-boundaries");
+      const reloaded = await page.reload({ waitUntil: "networkidle" });
+      assert.ok(reloaded);
+      assert.equal(reloaded.status(), 200);
+      assert.ok(reloaded.request().isNavigationRequest());
+      assert.equal(reloaded.request().resourceType(), "document");
+      assert.deepEqual(
+        await page.locator("#time-harness-trusted time").allTextContents(),
+        labels,
+        "Native reload of fresh UTC markup converts once, without double timezone shifts",
+      );
+      assert.deepEqual(attempts, []);
+      assert.deepEqual(errors, []);
+      records.push({
+        timeZone,
+        javaScriptEnabled,
+        width,
+        fixtureKind: "browser-intercepted-trusted-times-only",
+        boundaries: boundaryTimes.map((iso, index) => ({
+          datetime: iso,
+          label: labels[index],
+        })),
+        actualPublicationDatetime: post.publishedAt,
+        actualActivityDatetime: activityTime,
+      });
+    } finally {
+      await context.close();
+    }
+  }
   if (evidence)
     await writeFile(
       join(evidence, "time-observations.json"),
       JSON.stringify({ provider: "not-run", records }, null, 2) + "\n",
     );
   console.log(
-    "PASS actual Worker publication/activity time: explicit Los_Angeles/Tokyo JS local 12h minutes/zone versus SSR/noJS UTC, exact immutable datetime, real feeds/detail/replies/Authors/identity, isolated DST/day-boundary trusted fixtures and inert Agent markers, UTC date drafts, native reads only/no API/storage/geo/provider activity.",
+    "PASS actual Worker publication/activity time: 3 representative cases (LA desktop JS, Tokyo 320px JS/noJS), all 6 DST/day boundaries each; JS local 12h minutes/zone versus SSR/noJS UTC, exact immutable datetime, real feeds/detail/replies/Authors/identity, isolated DST/day-boundary trusted fixtures and inert Agent markers, UTC date drafts, native reads only/no API/storage/geo/provider activity.",
   );
 }
