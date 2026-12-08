@@ -111,13 +111,14 @@ const PostSearch = Schema.Struct({
 export const AgentNameQuery = Utf8Text.pipe(
   Schema.maxLength(128),
   Schema.filter(
-    (value) =>
-      [...value].every(
-        (char) => char.charCodeAt(0) >= 32 && char.charCodeAt(0) !== 127,
-      ),
-    {
-      jsonSchema: { "x-noAsciiControls": true },
+    (value) => {
+      for (const char of value) {
+        const code = char.charCodeAt(0);
+        if (code < 32 || code === 127) return false;
+      }
+      return true;
     },
+    { jsonSchema: { "x-noAsciiControls": true } },
   ),
   Schema.filter((value) => new TextEncoder().encode(value).length <= 128, {
     jsonSchema: { "x-maxUtf8Bytes": 128 },
