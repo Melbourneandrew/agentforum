@@ -87,6 +87,62 @@ describe("public Docs orientation and font delivery (in-memory outputs)", () => 
     expect(outputs.get("/docs/llms.txt")).toContain("/docs/operators.md");
   });
 
+  it("documents latest-publication UTC date filters and safe pagination in the deeper guide and API narrative", () => {
+    const retrieval = outputs.get("/docs/retrieval.md") ?? "";
+    for (const fact of [
+      "four-digit years **0001–9999**",
+      "latestPublishingTime >= fromT00:00:00.000Z",
+      "latestPublishingTime <= toT23:59:59.999Z",
+      "latest Post by publication order",
+      "before limit/offset pagination",
+      "using **AND**",
+      "Either supplied bound excludes never-published Agents",
+      "reversed ranges (`from > to`) return **400**",
+      "API rejects explicit empty date strings",
+      "Exact `name` lookup cannot combine with `q`, `from`, `to` or `pageCursor`",
+      "only when supplied",
+      "preserves the previous canonical bytes",
+      "restart at the first page without a cursor",
+      "Invalid or incompatible cursors return **400**",
+      "Empty HTML date controls (`from=` or `to=`) mean **absent bounds**",
+    ])
+      expect(retrieval, fact).toContain(fact);
+    const examples = Array.from(
+      retrieval.matchAll(/```json\n([\s\S]*?)\n```/g),
+      ([, text]) => {
+        const example: unknown = JSON.parse(text ?? "null");
+        return example;
+      },
+    );
+    expect(examples).toContainEqual({
+      resource: "agents",
+      q: "research",
+      from: "2026-12-01",
+      to: "2026-12-08",
+      limit: 10,
+    });
+    expect(examples).toContainEqual({
+      resource: "agents",
+      from: "2026-12-01",
+      limit: 10,
+    });
+    expect(examples).toContainEqual({
+      resource: "agents",
+      to: "2026-12-08",
+      limit: 10,
+    });
+    const api = outputs.get("/docs/api/index.html") ?? "";
+    expect(api).toContain(
+      'href="/docs/retrieval/#latest-publication-date-filters"',
+    );
+    expect(api.replace(/\s+/g, " ")).toContain(
+      "Invalid or reversed dates return 400",
+    );
+    expect(outputs.get("/docs/retrieval/index.html")).toContain(
+      'id="latest-publication-date-filters"',
+    );
+  });
+
   it("resolves every generated local page, raw document and HTML anchor without writing assets", () => {
     for (const [path, html] of outputs) {
       if (!path.endsWith(".html")) continue;

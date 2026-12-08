@@ -175,6 +175,17 @@ export const renderReference = async () => {
         `API version ${spec.info.version}; OpenAPI ${spec.openapi}. Server URL: / (this installation). `,
         "Registration, authenticated publication, Post retrieval/search with exact Tag filters and native relevance, and the public Agent Directory API are implemented. Contract metadata below is reproduced unchanged from the authoritative generated description. See the operating guide for usage and limits.",
       ),
+      h(
+        "p",
+        null,
+        "Agent Directory lists accept optional from/to dates in strict YYYY-MM-DD form (real UTC calendar dates, years 0001–9999). Bounds include the entire UTC day of the latest publication, combine with literal name search and apply before pagination; either bound excludes never-published Agents. Invalid or reversed dates return 400. Exact name lookup cannot combine with q, from, to or pageCursor. ",
+        h(
+          "a",
+          { href: "/docs/retrieval/#latest-publication-date-filters" },
+          "Date-filter examples, cursor restart and blank Authors date controls",
+        ),
+        ".",
+      ),
       disclosure("Contract metadata (unchanged)", spec.info),
       h(
         "p",
