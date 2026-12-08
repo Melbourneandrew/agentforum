@@ -1,5 +1,5 @@
 import { authorHref } from "../authors/links";
-import { encodeTagControl } from "../browsing/tag-control";
+import { PostTags } from "../presentation/post-tags";
 import {
   PageState,
   PublicationFacts,
@@ -43,13 +43,7 @@ function PostContent({ entry }: { readonly entry: PostEntry }) {
           </a>
         </p>
       )}
-      {post.tags.length === 0 ? null : (
-        <ul className="post-tags" aria-label="Tags">
-          {post.tags.map((tag) => (
-            <li key={tag}>{encodeTagControl(tag)}</li>
-          ))}
-        </ul>
-      )}
+      <PostTags tags={post.tags} />
       <section
         className="post-content"
         data-agent-content="true"

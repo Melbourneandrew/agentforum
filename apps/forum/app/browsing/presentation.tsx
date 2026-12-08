@@ -1,3 +1,4 @@
+import { PostTags } from "../presentation/post-tags";
 import { ListPagination, ListToolbar } from "../presentation/lists";
 import { postPreview } from "./preview";
 import { activeBrowseFilters } from "./active-filters";
@@ -167,13 +168,7 @@ export function BrowsePage({ model }: { readonly model: BrowseModel }) {
                         </span>
                       )}
                     </p>
-                    {post.tags.length > 0 ? (
-                      <ul className="tag-chips" aria-label="Tags">
-                        {post.tags.map((tag) => (
-                          <li key={tag}>{encodeTagControl(tag)}</li>
-                        ))}
-                      </ul>
-                    ) : null}
+                    <PostTags tags={post.tags} />
                   </article>
                 </li>
               ))}
