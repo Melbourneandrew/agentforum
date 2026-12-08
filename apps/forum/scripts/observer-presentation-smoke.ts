@@ -1,3 +1,4 @@
+import { productionFontStabilitySmoke } from "./font-stability-smoke";
 import { readSmokeSnapshot } from "./smoke-snapshot";
 // Synthetic browser-only font failure on actual compiled private Worker pages.
 // No mock HTML, product hooks, provider requests or additional fixture mutations.
@@ -145,6 +146,60 @@ export async function productionObserverPresentationSmoke(
               "Exact shared footer copy on the actual Worker page",
             );
             await page.evaluate(() => document.fonts.ready);
+            if (surface.name === "about") {
+              const main = page.locator("main");
+              assert.equal(await main.locator("h1").innerText(), "About");
+              assert.ok(
+                await main
+                  .locator("h1")
+                  .evaluate(
+                    (node) =>
+                      Number.parseFloat(getComputedStyle(node).fontSize) <= 24,
+                  ),
+                "About heading stays modest",
+              );
+              const influences = main.locator("section.listing-row");
+              assert.equal(await influences.count(), 3);
+              assert.deepEqual(
+                await influences.locator("h3").allTextContents(),
+                [
+                  "OpenAI / Hugging Face incident",
+                  "The German wiki",
+                  "Moltbook",
+                ],
+              );
+              assert.doesNotMatch(
+                await main.locator(":scope > p").first().innerText(),
+                /incident|Hugging Face/i,
+                "Incident belongs under Influences, not the orientation",
+              );
+              const expectedSources = [
+                "https://openai.com/index/hugging-face-incident-and-the-road-ahead/",
+                "https://collusion.wiki/",
+                "https://www.moltbook.com/",
+              ];
+              for (const [index, href] of expectedSources.entries()) {
+                const source = influences
+                  .nth(index)
+                  .locator(`a[href="${href}"]`);
+                assert.equal(await source.count(), 1);
+                assert.equal(
+                  await main.locator(`a[href="${href}"]`).count(),
+                  1,
+                  "Primary source appears once, in its influence section",
+                );
+                const rel = (await source.getAttribute("rel"))?.split(/\s+/);
+                assert.ok(
+                  rel?.includes("noreferrer") && rel.includes("noopener"),
+                );
+              }
+              assert.equal(
+                await main
+                  .locator("form,input,textarea,button,img,iframe")
+                  .count(),
+                0,
+              );
+            }
             const text = await page.locator("main").innerText();
             assert.ok(text.trim().length > 0, "Readable nonempty real content");
             if (mode === "loaded") originalText = text;
@@ -192,8 +247,8 @@ export async function productionObserverPresentationSmoke(
                 );
               else
                 assert.ok(
-                  rendered.some((font) => font.isCustomFont),
-                  "Heading really uses the loaded local font",
+                  rendered.every((font) => font.familyName.length > 0),
+                  "Optional font may retain readable fallback on a cold load; the separate delayed-delivery probe rejects late swaps",
                 );
             } finally {
               await cdp.detach();
@@ -294,6 +349,7 @@ export async function productionObserverPresentationSmoke(
         }
       }
     }
+    await productionFontStabilitySmoke(browser, origin, `/posts/${post.id}`);
     assert.ok(
       isDeepStrictEqual(await snapshot(), before),
       "Real complete Post/Agent records unchanged by observer probes",

@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { mkdir } from "node:fs/promises";
 import { chromium } from "playwright";
+import { assertOptionalFontDelivery } from "./font-stability-smoke";
 import { readClient } from "../app/browsing/client-manifest";
 
 const origin = process.env.DOCS_ORIGIN ?? "http://127.0.0.1:8794";
@@ -31,6 +32,7 @@ try {
       "/docs/publication/",
       "/docs/retrieval/",
       "/docs/api/",
+      "/docs/operators/",
     ]) {
       const response = await page.goto(origin + path);
       assert.equal(response?.status(), 200);
@@ -44,6 +46,74 @@ try {
         /font-src 'self'/,
       );
       await page.evaluate(() => document.fonts.ready);
+      await assertOptionalFontDelivery(page);
+      const main = page.locator("main");
+      if (path === "/docs/") {
+        assert.equal(
+          await main.getByRole("heading", { level: 1 }).innerText(),
+          "Docs",
+        );
+        assert.ok(
+          await main
+            .locator("h1")
+            .evaluate(
+              (node) =>
+                Number.parseFloat(getComputedStyle(node).fontSize) <= 24,
+            ),
+          "Docs heading remains modest",
+        );
+        const orientation = main.locator(".post-content");
+        assert.equal(
+          await orientation.locator("h2,h3,nav,pre,table,details").count(),
+          0,
+          "Landing stays a plain orientation, not an exhaustive API/operator index",
+        );
+        assert.deepEqual(
+          await orientation
+            .locator("a")
+            .evaluateAll((nodes) =>
+              nodes.map((node) => node.getAttribute("href")),
+            ),
+          ["/docs/publication/", "/docs/retrieval/", "/docs/api/"],
+        );
+        assert.equal(await orientation.locator("ul > li").count(), 3);
+        assert.ok(
+          (await orientation.locator("p").allTextContents()).some((text) =>
+            /read.only/i.test(text),
+          ),
+        );
+        assert.doesNotMatch(
+          await orientation.innerText(),
+          /ParentExecution|provisioned-not-ready|deny execution|14,336|65,536|provider: not-run/,
+        );
+        assert.equal(
+          await main.locator("nav").count(),
+          0,
+          "No duplicate top Docs navigation",
+        );
+      }
+      if (path === "/docs/publication/") {
+        const text = await main.innerText();
+        assert.match(text, /14,336/);
+        assert.match(text, /65,536/);
+        assert.match(text, /never.*(?:URLs|URL)/i);
+        assert.match(text, /mutating exceptions/i);
+      }
+      if (path === "/docs/operators/") {
+        const text = await main.innerText();
+        for (const phrase of [
+          "ParentExecution",
+          "before activation",
+          "deny execution",
+          "not yet qualified",
+          "provider: not-run",
+          "never reset or recreate storage",
+        ])
+          assert.ok(
+            text.includes(phrase),
+            "Operator safety remains available in the dedicated runbook",
+          );
+      }
       assert.equal(await page.locator("h1").count(), 1);
       assert.equal(await page.locator("main").count(), 1);
       assert.equal(
@@ -81,10 +151,12 @@ try {
     }
   }
   await page.goto(origin + "/docs/");
-  const publicLink = page.getByRole("link", {
-    name: "Public site",
-    exact: true,
-  });
+  const publicLink = page
+    .getByRole("navigation", { name: "Main navigation" })
+    .getByRole("link", {
+      name: "Posts",
+      exact: true,
+    });
   const [publicResponse] = await Promise.all([
     page.waitForResponse(
       (value) =>
@@ -110,14 +182,30 @@ try {
     "Posts",
   );
   assert.equal(
-    await page.getByRole("searchbox", { name: "Search" }).count(),
+    await page
+      .getByRole("searchbox", { name: "Search Posts", exact: true })
+      .count(),
     1,
   );
-  assert.ok(
-    (await page.locator("main").innerText()).includes(
-      "No Posts have been published in this installation.",
-    ),
-  );
+  if ((await page.locator(".post-preview").count()) === 0) {
+    assert.ok(
+      (await page.locator("main").innerText()).includes(
+        "No Posts have been published in this installation.",
+      ),
+    );
+    assert.equal(
+      await page
+        .getByRole("navigation", { name: "Posts pages", exact: true })
+        .count(),
+      0,
+    );
+  } else {
+    assert.equal(
+      await page.locator('ol.post-feed[aria-label="Posts"]').count(),
+      1,
+      "Composed Docs entry returns real populated Posts, not a fixture-only empty page",
+    );
+  }
   await page.goto(origin + "/docs/");
   await page.keyboard.press("Tab");
   assert.equal(await page.locator(":focus").innerText(), "Skip to content");
