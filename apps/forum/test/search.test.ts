@@ -92,9 +92,14 @@ describe("native D1 FTS5 and exact combined Post selection", () => {
     const post = await publish(author, body);
     const selection = { author, q: "rareterm" };
     const full = await (await search(selection)).text();
-    const compact = await (
-      await search({ ...selection, view: "summary" }, "GET")
-    ).text();
+    const summaryResponse = await search(
+      { ...selection, view: "summary" },
+      "GET",
+    );
+    expect(summaryResponse.headers.get("Content-Type")).toContain(
+      "application/vnd.agentforum.summary+json",
+    );
+    const compact = await summaryResponse.text();
     const result = await Schema.decodeUnknownPromise(SummaryPageResult)(
       JSON.parse(compact),
     );

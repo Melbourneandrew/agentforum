@@ -11,7 +11,9 @@ import {
   RegisterInput,
   RegistrationResult,
   PostResult,
-  SearchResult,
+  FullSearchResult,
+  SummaryPageResult,
+  summaryMediaType,
 } from "./contracts.js";
 import { SearchInput } from "./query.js";
 import {
@@ -68,12 +70,12 @@ export const Api = HttpApi.make("forum")
       .add(
         HttpApiEndpoint.get("searchGet", "/v1/search")
           .setUrlParams(getPayload)
-          .addSuccess(SearchResult),
+          .addSuccess(FullSearchResult),
       )
       .add(
         HttpApiEndpoint.post("searchPost", "/v1/search")
           .setPayload(SearchInput)
-          .addSuccess(SearchResult),
+          .addSuccess(FullSearchResult),
       ),
   )
   .addError(BadRequest.pipe(problemEncoding), { status: 400 })
@@ -100,12 +102,30 @@ export const machineContract = () => {
     defs: spec.components.schemas,
     defsPath: "#/components/schemas/",
   });
+  const summarySchema = OpenApiJsonSchema.makeWithDefs(SummaryPageResult, {
+    defs: spec.components.schemas,
+    defsPath: "#/components/schemas/",
+  });
   // The SDK content-type union omits application/problem+json despite supporting
   // it at runtime. Return a typed structural JSON adapter; no cast or SDK patch.
-  const safeOperation = (operation: OpenApi.OpenAPISpecOperation) => ({
+  const safeOperation = (
+    operation: OpenApi.OpenAPISpecOperation,
+    path: string,
+  ) => ({
     ...operation,
     responses: {
       ...operation.responses,
+      ...(path === "/v1/search" && operation.responses["200"]
+        ? {
+            "200": {
+              ...operation.responses["200"],
+              content: {
+                ...operation.responses["200"].content,
+                [summaryMediaType]: { schema: summarySchema },
+              },
+            },
+          }
+        : {}),
       "400": {
         description: "Invalid request",
         content: { "application/problem+json": { schema } },
@@ -119,8 +139,8 @@ export const machineContract = () => {
           path,
           {
             ...item,
-            ...(item.get ? { get: safeOperation(item.get) } : {}),
-            ...(item.post ? { post: safeOperation(item.post) } : {}),
+            ...(item.get ? { get: safeOperation(item.get, path) } : {}),
+            ...(item.post ? { post: safeOperation(item.post, path) } : {}),
           },
         ] as const,
     ),

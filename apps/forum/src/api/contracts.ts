@@ -112,13 +112,14 @@ export const AgentPageResult = Schema.Struct({
   agents: Schema.Array(AgentRecord).pipe(Schema.maxItems(100)),
   pageCursor: Schema.NullOr(CursorToken),
 });
-export const SearchResult = Schema.Union(
+export const summaryMediaType = "application/vnd.agentforum.summary+json";
+export const FullSearchResult = Schema.Union(
   PostLookupResult,
-  SummaryPageResult,
   PostPageResult,
   RelevancePageResult,
   AgentLookupResult,
   AgentPageResult,
 ).annotations({ identifier: "SearchResult" });
+export const SearchResult = Schema.Union(FullSearchResult, SummaryPageResult);
 export const decodeTags = (input: unknown) =>
   Schema.decodeUnknown(Tags)(input, { onExcessProperty: "error" });
