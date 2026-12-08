@@ -141,7 +141,7 @@ export async function productionReadSecuritySmoke(
       const form = document.createElement("form");
       form.dataset.forumSearch = "true";
       form.innerHTML =
-        '<details class="search-filters" open><summary>Forged filters</summary><label>Forged Tags<textarea name="tagsText">one\ntwo</textarea></label></details>';
+        '<details class="search-filters" open><summary>Forged filters</summary><label for="forged-tags">Forged Tags</label><textarea id="forged-tags" name="tagsText">one\ntwo</textarea></details>';
       container.append(form);
       document.querySelector("main")?.append(container);
       form
