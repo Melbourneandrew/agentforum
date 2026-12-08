@@ -51,17 +51,19 @@ export function localizePublicationTime(
 export function enhancePublicationTimes(
   document: PublicationTimeDocument,
   timeZone?: string,
-): void {
+): boolean {
   try {
     const zone = timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
-    if (typeof zone !== "string" || zone === "") return;
+    if (typeof zone !== "string" || zone === "") return false;
     const main = document
       .getElementById("forum-content")
       ?.querySelector(publicationMainSelector);
-    if (!main) return;
+    if (!main) return false;
     for (const node of main.querySelectorAll(publicationTimeSelector))
       localizePublicationTime(node, zone);
+    return true;
   } catch {
-    // Unsupported Intl/DOM capabilities leave complete, readable UTC SSR intact.
+    // Keep a useful result so minification retains a nonempty safe-failure path.
+    return false;
   }
 }

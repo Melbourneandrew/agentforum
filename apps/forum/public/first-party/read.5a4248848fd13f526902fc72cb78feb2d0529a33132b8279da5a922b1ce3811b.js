@@ -85,11 +85,14 @@
   function l(e, t) {
     try {
       let n = t ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
-      if (typeof n != `string` || n === ``) return;
+      if (typeof n != `string` || n === ``) return !1;
       let r = e.getElementById(`forum-content`)?.querySelector(o);
-      if (!r) return;
+      if (!r) return !1;
       for (let e of r.querySelectorAll(a)) c(e, n);
-    } catch {}
+      return !0;
+    } catch {
+      return !1;
+    }
   }
   function u(e) {
     let t = e.document;
