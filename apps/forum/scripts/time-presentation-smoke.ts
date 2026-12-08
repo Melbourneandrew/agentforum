@@ -346,14 +346,9 @@ export async function productionLocalTimeSmoke(
             .allTextContents();
           const committedUrl = page.url();
           const historyLength = await page.evaluate(() => history.length);
-          await page.evaluate(
-            () =>
-              new Promise<void>((resolve) =>
-                requestAnimationFrame(() => {
-                  resolve();
-                }),
-              ),
-          );
+          // Browser-side delay also advances the no-JS probe; page-evaluated
+          // animation-frame callbacks are suppressed when scripts are disabled.
+          await page.waitForTimeout(50);
           assert.equal(page.url(), committedUrl);
           assert.equal(
             await page.evaluate(() => history.length),

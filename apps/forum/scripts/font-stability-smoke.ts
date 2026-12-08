@@ -327,16 +327,9 @@ export async function productionFontStabilitySmoke(
                 await page.waitForLoadState("networkidle");
                 await page.evaluate(() => document.fonts.ready);
                 await page.waitForTimeout(350);
-                await page.evaluate(
-                  () =>
-                    new Promise<void>((resolve) =>
-                      requestAnimationFrame(() =>
-                        requestAnimationFrame(() => {
-                          resolve();
-                        }),
-                      ),
-                    ),
-                );
+                // Do not wait on page script callbacks in JS-disabled contexts.
+                // Browser-owned timing plus the geometry read below forces paint/layout.
+                await page.waitForTimeout(50);
                 assert.ok(
                   completed.has(fontPaths[0] ?? ""),
                   "Actual normal font delivery completes",
