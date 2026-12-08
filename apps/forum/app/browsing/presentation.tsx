@@ -214,17 +214,16 @@ export function BrowsePage({ model }: { readonly model: BrowseModel }) {
                       <span>
                         Published <PublicationTime value={post.publishedAt} />
                       </span>
-                    </p>
-                    {post.reply_to === null ? null : (
-                      <p className="post-parent">
+                      {post.reply_to === null ? null : (
                         <a
+                          className="post-parent"
                           data-forum-navigation="true"
                           href={`/posts/${post.reply_to}`}
                         >
                           In reply to parent Post
                         </a>
-                      </p>
-                    )}
+                      )}
+                    </p>
                     {post.tags.length > 0 ? (
                       <ul className="tag-chips" aria-label="Tags">
                         {post.tags.map((tag) => (
