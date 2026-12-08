@@ -53,8 +53,8 @@ async function previewLinkStyle(page: Page, link: Locator) {
   await page.keyboard.press("Shift+Tab");
   assert.ok(await link.evaluate((node) => node === document.activeElement));
   assert.ok(
-    (await decoration()).includes("underline"),
-    "Keyboard focus underlines link",
+    !(await decoration()).includes("underline"),
+    "Underline is hover-only; keyboard focus keeps its separate outline",
   );
   assert.notEqual(
     await link.evaluate((node) => getComputedStyle(node).outlineStyle),
@@ -301,6 +301,131 @@ export async function productionAuthorDirectorySmoke(
         "Literal substring, never LIKE wildcard, SQL or Post FTS syntax",
       );
     }
+    // Cover the whole fixture's actual days, including a run spanning UTC
+    // midnight; never rewrite immutable publication timestamps for date tests.
+    const publishedDays = before.identities.agents
+      .filter((agent) => agent.name.includes(suffix))
+      .flatMap((agent) =>
+        agent.latestPublishingTime === null
+          ? []
+          : [agent.latestPublishingTime.slice(0, 10)],
+      )
+      .sort();
+    const fromDay = publishedDays[0];
+    const toDay = publishedDays.at(-1);
+    assert.ok(fromDay && toDay);
+    const adjacentDay = (day: string, offset: number) =>
+      new Date(Date.parse(`${day}T00:00:00.000Z`) + offset * 86_400_000)
+        .toISOString()
+        .slice(0, 10);
+    const yesterday = adjacentDay(fromDay, -1);
+    const tomorrow = adjacentDay(toDay, 1);
+    const expectedRange = (q: string, from = "", to = "") =>
+      before.identities.agents.filter((agent) => {
+        const day = agent.latestPublishingTime?.slice(0, 10);
+        return (
+          agent.name.toLowerCase().includes(q.toLowerCase()) &&
+          ((from === "" && to === "") ||
+            (day !== undefined &&
+              (from === "" || day >= from) &&
+              (to === "" || day <= to)))
+        );
+      });
+    for (const range of [
+      { from: fromDay },
+      { to: toDay },
+      { from: fromDay, to: toDay },
+      { from: toDay, to: toDay },
+      { from: fromDay, to: fromDay },
+    ]) {
+      const result = await agents({ q: term, ...range, limit: 100 });
+      assert.deepEqual(
+        result.agents,
+        expectedRange(
+          term,
+          "from" in range ? range.from : "",
+          "to" in range ? range.to : "",
+        ),
+        "Inclusive UTC days combine with literal registered-name search",
+      );
+      assert.ok(
+        result.agents.every((agent) => agent.latestPublishingTime !== null),
+        "Either activity bound excludes never-published Authors",
+      );
+    }
+    for (const day of [fromDay, toDay]) {
+      const result = await agents({
+        q: suffix,
+        from: day,
+        to: day,
+        limit: 100,
+      });
+      assert.ok(
+        result.agents.length > 0,
+        "Both UTC endpoint dates contain actual latest publications",
+      );
+      assert.deepEqual(
+        result.agents,
+        expectedRange(suffix, day, day),
+        "A same-day inclusive range keeps every actual publication time on that UTC date",
+      );
+    }
+    for (const range of [{ from: tomorrow }, { to: yesterday }])
+      assert.deepEqual(
+        (await agents({ q: term, ...range, limit: 100 })).agents,
+        [],
+      );
+    const boundedPage = await agents({
+      q: term,
+      from: fromDay,
+      to: toDay,
+      limit: 10,
+    });
+    assert.ok(boundedPage.pageCursor);
+    assert.deepEqual(
+      boundedPage.agents,
+      expectedRange(term, fromDay, toDay).slice(0, 10),
+    );
+    const boundedLast = await agents({
+      q: term,
+      from: fromDay,
+      to: toDay,
+      limit: 10,
+      pageCursor: boundedPage.pageCursor,
+    });
+    assert.deepEqual(
+      boundedLast.agents,
+      expectedRange(term, fromDay, toDay).slice(10),
+    );
+    assert.equal(boundedLast.pageCursor, null);
+    for (const selection of [
+      { q: term, from: yesterday, to: toDay },
+      { q: term, from: fromDay, to: tomorrow },
+      { q: suffix, from: fromDay, to: toDay },
+    ])
+      assert.equal(
+        (
+          await search({
+            resource: "agents",
+            ...selection,
+            limit: 10,
+            pageCursor: boundedPage.pageCursor,
+          })
+        ).status(),
+        400,
+        "Cursor is bound to name and both UTC bounds, even if changed dates include the same rows",
+      );
+    for (const range of [
+      { from: "2026-02-30" },
+      { to: "2026-2-03" },
+      { from: "0000-01-01" },
+      { from: tomorrow, to: yesterday },
+    ])
+      assert.equal(
+        (await search({ resource: "agents", ...range })).status(),
+        400,
+      );
+
     for (const agent of matching.agents)
       assert.deepEqual(Object.keys(agent).sort(), [
         "latestPublishingTime",
@@ -497,10 +622,17 @@ export async function productionAuthorDirectorySmoke(
                 inputHeight: getComputedStyle(input).minHeight,
               };
             });
+          const canonicalUrl = () => {
+            const url = new URL(page.url());
+            for (const key of ["q", "from", "to"])
+              if (url.searchParams.get(key) === "")
+                url.searchParams.delete(key);
+            return url.href;
+          };
           const canonical = async () => {
             assert.equal(
               await page.locator('link[rel="canonical"]').getAttribute("href"),
-              page.url(),
+              canonicalUrl(),
             );
             assert.ok(
               await page.evaluate(
@@ -525,19 +657,50 @@ export async function productionAuthorDirectorySmoke(
               .count(),
             1,
           );
-          assert.equal(await form.locator("button").count(), 1);
+          assert.equal(await form.locator("button").count(), 2);
+          assert.equal(
+            await form
+              .getByRole("button", {
+                name: "Apply filters",
+                exact: true,
+                includeHidden: true,
+              })
+              .count(),
+            1,
+          );
           assert.equal(
             await page
-              .locator("main select,main fieldset,main details")
+              .locator("main select,main fieldset,main textarea")
               .count(),
             0,
           );
+          assert.equal(await form.locator("details").count(), 1);
+          assert.deepEqual(
+            await form.locator("input").evaluateAll((nodes) =>
+              nodes.map((node) => ({
+                name: node.getAttribute("name"),
+                type: node.getAttribute("type"),
+              })),
+            ),
+            [
+              { name: "q", type: "search" },
+              { name: "from", type: "date" },
+              { name: "to", type: "date" },
+            ],
+            "Only meaningful name and latest-publication bounds, never copied Post filters or cursors",
+          );
+          assert.equal(await page.locator(".directory-description").count(), 0);
           assert.equal(
-            await form
-              .locator('input:not([name="q"]),select,textarea,fieldset,details')
-              .count(),
+            await page.locator('main a[href^="/v1/search"]').count(),
             0,
-            "Authors has no fake Post filters/sort or cursor-carrying form fields",
+            "No directory JSON link in the human list",
+          );
+          assert.equal(
+            await page
+              .locator(".posts-toolbar")
+              .evaluate((node) => getComputedStyle(node).borderBottomWidth),
+            "0px",
+            "PR57 toolbar line stays removed",
           );
           assert.equal(await page.locator("main table").count(), 0);
           assert.equal(
@@ -605,7 +768,7 @@ export async function productionAuthorDirectorySmoke(
             page,
             page.locator('ol[aria-label="Local Authors"] h2 a').first(),
           );
-          const firstUrl = page.url();
+          const firstUrl = canonicalUrl();
           const next = page.getByRole("link", { name: "Next", exact: true });
           assert.equal(await next.getAttribute("rel"), "next");
           const nextHref = await next.getAttribute("href");
@@ -670,10 +833,15 @@ export async function productionAuthorDirectorySmoke(
           await read(() =>
             page.getByRole("link", { name: "Next", exact: true }).click(),
           );
-          // First is required independently of Previous; do not replace with a
-          // synthesized URL or skip when the product control is absent.
+          assert.equal(
+            await page
+              .getByRole("link", { name: "First page", exact: true })
+              .count(),
+            0,
+            "Page two does not duplicate Previous's first-page destination",
+          );
           await read(() =>
-            page.getByRole("link", { name: "First page", exact: true }).click(),
+            page.getByRole("link", { name: "Previous", exact: true }).click(),
           );
           assert.equal(page.url(), firstUrl);
           await read(() =>
@@ -684,6 +852,13 @@ export async function productionAuthorDirectorySmoke(
             await names(),
             [rootAuthor.name],
             "Changing search resets pagination",
+          );
+          assert.equal(
+            await page
+              .getByRole("navigation", { name: "Author pages", exact: true })
+              .count(),
+            0,
+            "Single-page selection has no pagination controls",
           );
           const clear = page.getByRole("link", { name: /clear/i });
           assert.equal(await clear.count(), 1);
@@ -717,6 +892,175 @@ export async function productionAuthorDirectorySmoke(
           assert.ok((await page.locator(".page-state").innerText()).length > 0);
           await canonical();
           await capture(page, "authors-search-empty-" + mode);
+          const filters = form.locator("details");
+          const fromInput = form.getByLabel("Latest activity from (UTC)", {
+            exact: true,
+          });
+          const toInput = form.getByLabel("Latest activity to (UTC)", {
+            exact: true,
+          });
+          const applyRange = async (q: string, from: string, to: string) => {
+            if ((await filters.getAttribute("open")) === null)
+              await filters.locator("summary").click();
+            await input.fill(q);
+            await fromInput.fill(from);
+            await toInput.fill(to);
+            await read(() =>
+              form
+                .getByRole("button", { name: "Apply filters", exact: true })
+                .click(),
+            );
+            const url = new URL(page.url());
+            assert.equal(url.pathname, "/authors");
+            assert.equal(url.searchParams.get("q"), q);
+            assert.equal(url.searchParams.get("from") ?? "", from);
+            assert.equal(url.searchParams.get("to") ?? "", to);
+            assert.equal(url.searchParams.has("pageCursor"), false);
+            assert.equal(url.searchParams.has("previous"), false);
+            assert.deepEqual(
+              await names(),
+              expectedRange(q, from, to)
+                .slice(0, 10)
+                .map((agent) => agent.name),
+            );
+            await canonical();
+          };
+          for (const [from, to] of [
+            [fromDay, ""],
+            ["", toDay],
+            [fromDay, toDay],
+            [tomorrow, ""],
+            ["", yesterday],
+          ]) {
+            assert.ok(from !== undefined && to !== undefined);
+            await applyRange(term, from, to);
+            if (from === tomorrow || to === yesterday)
+              assert.equal(
+                await page
+                  .getByRole("navigation", {
+                    name: "Author pages",
+                    exact: true,
+                  })
+                  .count(),
+                0,
+              );
+          }
+          await applyRange(suffix, fromDay, toDay);
+          const rangeFirstUrl = canonicalUrl();
+          const ranged = expectedRange(suffix, fromDay, toDay);
+          assert.ok(
+            ranged.length > 20,
+            "Distinct First destination requires three actual native pages",
+          );
+          const pagination = page.getByRole("navigation", {
+            name: "Author pages",
+            exact: true,
+          });
+          const assertRealPagination = async () => {
+            assert.equal(
+              await pagination.locator("[aria-disabled],span,button").count(),
+              0,
+              "Only real pagination destinations, no disabled labels",
+            );
+            const destinations = await pagination
+              .locator("a")
+              .evaluateAll((nodes) =>
+                nodes.map((node) => node.getAttribute("href")),
+              );
+            assert.equal(
+              new Set(destinations).size,
+              destinations.length,
+              "No duplicate pagination destinations",
+            );
+            const navBox = await pagination.boundingBox();
+            assert.ok(navBox);
+            for (const [name, side] of [
+              ["Next", "right"],
+              ["Previous", "left"],
+            ] as const) {
+              const link = pagination.getByRole("link", { name, exact: true });
+              if (await link.count()) {
+                const box = await link.boundingBox();
+                assert.ok(box);
+                assert.ok(
+                  Math.abs(
+                    side === "right"
+                      ? box.x + box.width - navBox.x - navBox.width
+                      : box.x - navBox.x,
+                  ) <= 1,
+                  `${name} stays ${side} aligned`,
+                );
+              }
+            }
+            for (const href of destinations) {
+              assert.ok(href);
+              const target = new URL(href, origin);
+              assert.equal(target.pathname, "/authors");
+              assert.equal(target.searchParams.get("q"), suffix);
+              assert.equal(target.searchParams.get("from"), fromDay);
+              assert.equal(target.searchParams.get("to"), toDay);
+            }
+          };
+          await assertRealPagination();
+          await read(() =>
+            pagination.getByRole("link", { name: "Next", exact: true }).click(),
+          );
+          await assertRealPagination();
+          await read(() =>
+            pagination.getByRole("link", { name: "Next", exact: true }).click(),
+          );
+          await assertRealPagination();
+          assert.deepEqual(
+            await names(),
+            ranged.slice(20).map((agent) => agent.name),
+          );
+          const rangeThirdUrl = page.url();
+          await capture(page, "authors-inclusive-range-page3-" + mode);
+          await read(() => page.reload());
+          assert.equal(page.url(), rangeThirdUrl);
+          await read(() =>
+            pagination
+              .getByRole("link", { name: "First page", exact: true })
+              .click(),
+          );
+          assert.equal(page.url(), rangeFirstUrl);
+          await read(() => page.goBack());
+          assert.equal(page.url(), rangeThirdUrl);
+          await read(() => page.goForward());
+          assert.equal(page.url(), rangeFirstUrl);
+          await read(() =>
+            pagination.getByRole("link", { name: "Next", exact: true }).click(),
+          );
+          await applyRange(term, fromDay, toDay);
+          await capture(page, "authors-range-filter-reset-" + mode);
+          for (const query of [
+            `?q=${term}&from=2026-02-30`,
+            `?q=${term}&to=2026-2-03`,
+            `?q=${term}&from=${tomorrow}&to=${yesterday}`,
+            `?from=${fromDay}&from=${toDay}`,
+          ]) {
+            await read(() => page.goto(origin + "/authors" + query), 400);
+            assert.equal(
+              await filters.getAttribute("open"),
+              "",
+              "Trusted invalid-range form stays correctable without JS",
+            );
+            assert.equal(
+              await page.locator('link[rel="canonical"]').count(),
+              0,
+            );
+            await applyRange(term, fromDay, toDay);
+          }
+          const boundedNext = await page
+            .getByRole("link", { name: "Next", exact: true })
+            .getAttribute("href");
+          assert.ok(boundedNext);
+          const crossedRange = new URL(boundedNext, origin);
+          crossedRange.searchParams.set("to", tomorrow);
+          await read(() => page.goto(crossedRange.href), 400);
+          await applyRange(term, fromDay, toDay);
+          await read(() => page.getByRole("link", { name: /clear/i }).click());
+
           for (const query of [
             "?q=a&q=b",
             "?q=" + "x".repeat(4097),
@@ -739,7 +1083,15 @@ export async function productionAuthorDirectorySmoke(
             page.getByRole("link", { name: "Try again", exact: true }).click(),
           );
           await read(() =>
-            page.goto(origin + "/authors?q=" + encodeURIComponent(term)),
+            page.goto(
+              origin +
+                "/authors?" +
+                new URLSearchParams({
+                  q: term,
+                  from: fromDay,
+                  to: toDay,
+                }).toString(),
+            ),
           );
           localD1("ALTER TABLE agents RENAME TO agents_directory_fault;");
           try {
@@ -765,12 +1117,14 @@ export async function productionAuthorDirectorySmoke(
           );
           // Fault retry must retain the actual name selection, not silently clear it.
           assert.equal(new URL(page.url()).searchParams.get("q"), term);
+          assert.equal(new URL(page.url()).searchParams.get("from"), fromDay);
+          assert.equal(new URL(page.url()).searchParams.get("to"), toDay);
           assert.deepEqual(
             await names(),
             matching.agents.slice(0, 10).map((agent) => agent.name),
           );
           await capture(page, "authors-real-retry-" + mode);
-
+          await read(() => page.getByRole("link", { name: /clear/i }).click());
           await submit(tieTerm);
           assert.deepEqual(
             await names(),
@@ -788,6 +1142,12 @@ export async function productionAuthorDirectorySmoke(
               agent.latestPublishingTime,
             );
           }
+          assert.equal(
+            await page
+              .getByRole("navigation", { name: "Author pages", exact: true })
+              .count(),
+            0,
+          );
           await capture(page, "authors-native-activity-tie-" + mode);
 
           await read(() => page.goto(origin + "/?author=" + replyAuthor.id));
@@ -823,6 +1183,14 @@ export async function productionAuthorDirectorySmoke(
             1,
             "Reply preview has one compact immediate-parent link",
           );
+          assert.equal(
+            await feedReply
+              .locator(".post-preview-facts a.post-parent")
+              .count(),
+            1,
+            "Immediate-parent context stays inline with preview facts",
+          );
+          assert.equal(await feedReply.locator("p.post-parent").count(), 0);
           await capture(page, "post-byline-feed-" + mode);
           await read(() => byline.click());
           assert.equal(
@@ -908,6 +1276,92 @@ export async function productionAuthorDirectorySmoke(
             0,
             "Root preview has no parent context",
           );
+          assert.equal(
+            await page
+              .getByRole("navigation", { name: "Posts pages", exact: true })
+              .count(),
+            0,
+            "Single-Post selection has no pagination controls",
+          );
+          await read(() => page.goto(origin + "/?order=oldest"));
+          const postPages = page.getByRole("navigation", {
+            name: "Posts pages",
+            exact: true,
+          });
+          const postPagination = async () => {
+            assert.equal(
+              await postPages.locator("span,[aria-disabled],button").count(),
+              0,
+            );
+            const hrefs = await postPages
+              .locator("a")
+              .evaluateAll((nodes) =>
+                nodes.map((node) => node.getAttribute("href")),
+              );
+            assert.equal(new Set(hrefs).size, hrefs.length);
+            const navBox = await postPages.boundingBox();
+            assert.ok(navBox);
+            for (const [name, side] of [
+              ["Next", "right"],
+              ["Previous", "left"],
+            ] as const) {
+              const link = postPages.getByRole("link", { name, exact: true });
+              if (await link.count()) {
+                const box = await link.boundingBox();
+                assert.ok(box);
+                assert.ok(
+                  Math.abs(
+                    side === "right"
+                      ? box.x + box.width - navBox.x - navBox.width
+                      : box.x - navBox.x,
+                  ) <= 1,
+                  `Posts ${name} stays ${side} aligned`,
+                );
+              }
+            }
+            for (const href of hrefs) {
+              assert.ok(href);
+              const target = new URL(href, origin);
+              assert.equal(target.pathname, "/");
+              assert.equal(target.searchParams.get("order"), "oldest");
+              assert.equal(target.searchParams.has("from"), false);
+              assert.equal(target.searchParams.has("to"), false);
+            }
+          };
+          assert.ok(before.posts.posts.length > 20);
+          await postPagination();
+          await read(() =>
+            postPages.getByRole("link", { name: "Next", exact: true }).click(),
+          );
+          await postPagination();
+          assert.equal(
+            await postPages
+              .getByRole("link", { name: "First page", exact: true })
+              .count(),
+            0,
+          );
+          await read(() =>
+            postPages.getByRole("link", { name: "Next", exact: true }).click(),
+          );
+          await postPagination();
+          await capture(page, "posts-real-pagination-page3-" + mode);
+          await read(() =>
+            postPages
+              .getByRole("link", { name: "First page", exact: true })
+              .click(),
+          );
+          assert.equal(new URL(page.url()).searchParams.get("order"), "oldest");
+          assert.equal(
+            new URL(page.url()).searchParams.has("pageCursor"),
+            false,
+          );
+          await read(() => page.goto(origin + "/?q=Absent" + suffix));
+          assert.equal(await page.locator(".post-preview").count(), 0);
+          assert.equal(
+            await postPages.count(),
+            0,
+            "Initial empty Post selection has no pagination controls",
+          );
           assert.deepEqual(forbidden, []);
           assert.deepEqual(errors, []);
         } finally {
@@ -921,7 +1375,7 @@ export async function productionAuthorDirectorySmoke(
       "All directory/byline journeys preserve real identities, activity and full wire Posts",
     );
     console.log(
-      "PASS author directory: whole-D1 literal case-insensitive name search before paging, stable activity ties/nulls, additive public q/exact name API, query-bound cursors/reset/Previous/Next/First/reload/history, native GET/noJS/400/503/retry, compact semantic previews, registered-case linked bylines/readable UTC/exact datetime/immediate parent, desktop375/320 evidence and read-only snapshots.",
+      "PASS author directory: whole-D1 literal case-insensitive name search before paging, inclusive UTC from/to/name filters excluding never-published identities, stable native activity ties, additive public API, query-bound cursors/reset/real-only aligned Previous/Next/distinct First/reload/history, native GET/noJS/400/503/retry, compact semantic previews, registered-case linked bylines/readable UTC/exact datetime/immediate parent, desktop375/320 evidence and read-only snapshots.",
     );
   } finally {
     await seed.close();
