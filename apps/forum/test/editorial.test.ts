@@ -8,6 +8,7 @@ import {
   PageState,
   PaginationLinks,
   PublicationFacts,
+  PublicationTime,
   SectionHeading,
 } from "../app/presentation/editorial";
 
@@ -74,6 +75,13 @@ describe("shared editorial presentation", () => {
     expect(html).toContain("&lt;script&gt;");
     expect(html).not.toContain("<script>");
     expect(html).toContain("9007199254740993");
+  });
+  it("presents readable explicit UTC consistently while preserving the exact wire ISO datetime", () => {
+    const iso = "2026-12-08T19:07:06.123Z";
+    const html = renderToStaticMarkup(h(PublicationTime, { value: iso }));
+    expect(html).toBe(
+      '<time dateTime="2026-12-08T19:07:06.123Z">08 Dec 2026, 19:07:06 UTC</time>',
+    );
   });
   it("distinguishes loading, empty and retryable error presentation", () => {
     const loading = renderToStaticMarkup(

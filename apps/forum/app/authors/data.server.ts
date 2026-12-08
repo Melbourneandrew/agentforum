@@ -4,7 +4,6 @@ import { decodeSearch } from "../../src/api/query.js";
 import type { PageContext } from "../../src/runtime/context.js";
 import { authorHref, authorsHref } from "./links";
 import {
-  authorPageSize,
   authorStateHref,
   decodeAuthorState,
   InvalidAuthorPage,
@@ -79,7 +78,7 @@ const failure = (
       status === 404
         ? "No such Author exists in this installation."
         : status === 400
-          ? "The Author address or directory cursor is invalid."
+          ? "The Author address, search query or directory cursor is invalid."
           : "Public identity information is unavailable. Please try again.",
   },
 });
