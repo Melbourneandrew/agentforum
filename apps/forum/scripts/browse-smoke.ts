@@ -274,7 +274,7 @@ export async function productionBrowseSmoke(
           );
           assert.equal(await page.locator("fieldset").count(), 0);
           const search = page.getByRole("searchbox", {
-            name: "Search",
+            name: "Search Posts",
             exact: true,
           });
           const read = async (
