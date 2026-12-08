@@ -5,11 +5,14 @@ import {
   decodeBrowseState,
   InvalidBrowseState,
 } from "./state";
-import { browseFormValues, tagControlName } from "./tag-control";
+import { browseFormValues, tagControlName, tagLinesName } from "./tag-control";
 
 /** Native GET form boundary only. No alias/escape interpretation in public URLs. */
 export const nativeBrowseFormHref = (url: URL) => {
-  if (!url.searchParams.has(tagControlName))
+  if (
+    !url.searchParams.has(tagControlName) &&
+    !url.searchParams.has(tagLinesName)
+  )
     return Effect.succeed(Option.none<string>());
   return Effect.gen(function* () {
     yield* Effect.try({
@@ -25,6 +28,7 @@ export const nativeBrowseFormHref = (url: URL) => {
             "author",
             "parent",
             tagControlName,
+            tagLinesName,
             "tagMatch",
             "order",
           ].includes(key),

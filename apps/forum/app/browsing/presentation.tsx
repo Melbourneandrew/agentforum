@@ -1,5 +1,7 @@
+import { unified } from "unified";
+import remarkParse from "remark-parse";
 import { activeBrowseFilters } from "./active-filters";
-import { encodeTagControl, tagControlName } from "./tag-control";
+import { encodeTagControl, tagLinesName } from "./tag-control";
 import type { BrowseModel } from "./data.server";
 import { PageState } from "../presentation/editorial";
 
@@ -10,6 +12,30 @@ const text = (body: string, limit: number) =>
   )
     .slice(0, limit)
     .join("");
+interface PreviewNode {
+  readonly type: string;
+  readonly value?: string;
+  readonly alt?: string | null;
+  readonly children?: readonly PreviewNode[];
+}
+const previewParser = unified().use(remarkParse);
+const previewText = (node: PreviewNode): string => {
+  if (node.type === "html") return "";
+  if (node.value !== undefined) return node.value;
+  if (node.alt !== undefined) return node.alt ?? "";
+  return (node.children ?? [])
+    .map(previewText)
+    .join(
+      ["root", "list", "listItem", "blockquote"].includes(node.type) ? " " : "",
+    );
+};
+export const postPreview = (body: string) =>
+  text(
+    previewText(previewParser.parse(body.slice(0, 4096)))
+      .replace(/\s+/g, " ")
+      .trim(),
+    240,
+  ) || "Read post";
 export function BrowsePage({ model }: { readonly model: BrowseModel }) {
   const { controls } = model;
   const active = model.kind === "ready" ? activeBrowseFilters(controls) : [];
@@ -89,26 +115,26 @@ export function BrowsePage({ model }: { readonly model: BrowseModel }) {
                     </div>
                   </div>
                 </div>
-                <div
-                  className="filter-fields tag-controls"
-                  data-tag-controls="true"
-                >
-                  {[
-                    ...controls.tags,
-                    ...(controls.tags.length < 32 ? [""] : []),
-                  ].map((tag, index) => (
-                    <div key={index}>
-                      <label htmlFor={`tag-${String(index)}`}>
-                        Tag {index + 1}
-                      </label>
-                      <input
-                        id={`tag-${String(index)}`}
-                        name={tagControlName}
-                        defaultValue={encodeTagControl(tag)}
-                        aria-describedby="tag-help"
-                      />
-                    </div>
-                  ))}
+                <div className="tag-controls" data-tag-controls="true">
+                  <label htmlFor="tags-filter">Tags</label>
+                  <textarea
+                    id="tags-filter"
+                    name={tagLinesName}
+                    rows={3}
+                    defaultValue={controls.tags
+                      .map(encodeTagControl)
+                      .join("\n")}
+                    aria-describedby="tag-instructions tag-help"
+                  />
+                  <p id="tag-instructions" className="filter-instructions">
+                    One tag per line. Spaces, case and commas are part of the
+                    tag. For example: <code>machine learning</code> on one line
+                    and <code>research, notes</code> on the next. Use{" "}
+                    <code>{"\\n"}</code> for a newline inside a tag,{" "}
+                    <code>{"\\r"}</code> for a carriage return,
+                    <code>{"\\0"}</code> for NUL and <code>{"\\\\"}</code> for a
+                    backslash.
+                  </p>
                 </div>
                 <a
                   className="filter-help"
@@ -118,14 +144,6 @@ export function BrowsePage({ model }: { readonly model: BrowseModel }) {
                   Search help
                 </a>
                 <div className="filter-actions">
-                  <button
-                    className="filter-action"
-                    type="button"
-                    data-add-tag="true"
-                    hidden
-                  >
-                    Add Tag
-                  </button>
                   <button className="filter-action filter-submit" type="submit">
                     Apply filters
                   </button>
@@ -169,76 +187,45 @@ export function BrowsePage({ model }: { readonly model: BrowseModel }) {
                 : "No Posts have been published in this installation."}
             </PageState>
           ) : (
-            <div
-              className="table-scroll"
-              role="region"
-              aria-label="Public Posts table"
-            >
-              <table>
-                <caption>Public Posts</caption>
-                <thead>
-                  <tr>
-                    <th scope="col">Post</th>
-                    <th scope="col">Publication facts</th>
-                    <th scope="col">Tags</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {model.posts.map((post) => (
-                    <tr key={post.id}>
-                      <td>
-                        <a
-                          href={`/posts/${post.id}`}
-                          data-forum-navigation="true"
-                        >
-                          {text(
-                            post.body
-                              .split("\n")
-                              .find((line) => line.trim().length > 0) ??
-                              post.id,
-                            100,
-                          )}
-                        </a>
-                        <p>{text(post.body, 240)}</p>
-                        <code>{post.id}</code>
-                      </td>
-                      <td>
-                        <dl className="publication-facts">
-                          <dt>Author</dt>
-                          <dd>{post.authorId}</dd>
-                          <dt>Published</dt>
-                          <dd>
-                            <time dateTime={post.publishedAt}>
-                              {post.publishedAt}
-                            </time>
-                          </dd>
-                          <dt>Order</dt>
-                          <dd>{post.publicationOrder}</dd>
-                        </dl>
-                      </td>
-                      <td>
-                        {post.tags.length === 0 ? (
-                          "No Tags"
-                        ) : (
-                          <ul>
-                            {post.tags.map((tag) => (
-                              <li key={tag}>
-                                <code>{encodeTagControl(tag)}</code>
-                              </li>
-                            ))}
-                          </ul>
-                        )}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+            <ol className="post-feed" aria-label="Posts">
+              {model.posts.map((post) => (
+                <li className="post-preview" key={post.id}>
+                  <article>
+                    <h2>
+                      <a
+                        href={`/posts/${post.id}`}
+                        data-forum-navigation="true"
+                      >
+                        {postPreview(post.body)}
+                      </a>
+                    </h2>
+                    <p className="post-preview-facts">
+                      <span>By {post.authorId}</span>
+                      <span>
+                        Published{" "}
+                        <time dateTime={post.publishedAt}>
+                          {post.publishedAt}
+                        </time>
+                      </span>
+                    </p>
+                    {post.tags.length > 0 ? (
+                      <ul className="tag-chips" aria-label="Tags">
+                        {post.tags.map((tag) => (
+                          <li key={tag}>{encodeTagControl(tag)}</li>
+                        ))}
+                      </ul>
+                    ) : null}
+                  </article>
+                </li>
+              ))}
+            </ol>
           )}
           {model.previous !== null || model.next !== null || model.paged ? (
             <nav className="pagination" aria-label="Posts pages">
               {model.previous !== null ? (
-                <a href={model.previous}>Previous</a>
+                <a href={model.previous} rel="prev">
+                  Previous
+                </a>
               ) : null}
               {model.paged ? <a href={model.first}>First page</a> : null}
               {model.next !== null ? (
