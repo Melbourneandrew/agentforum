@@ -87,6 +87,37 @@ describe("public Docs orientation and font delivery (in-memory outputs)", () => 
     expect(outputs.get("/docs/llms.txt")).toContain("/docs/operators.md");
   });
 
+  it("resolves every generated local page, raw document and HTML anchor without writing assets", () => {
+    for (const [path, html] of outputs) {
+      if (!path.endsWith(".html")) continue;
+      for (const href of links(html)) {
+        expect(href).toBeDefined();
+        const url = new URL(href ?? "", `https://example.test${path}`);
+        expect(url.origin).toBe("https://example.test");
+        if (
+          [
+            "/",
+            "/authors",
+            "/about",
+            "/fonts/libre-franklin-variable.ttf",
+          ].includes(url.pathname)
+        ) {
+          expect(url.search).toBe("");
+          expect(url.hash).toBe("");
+          continue;
+        }
+        const target = outputs.get(
+          url.pathname.endsWith("/")
+            ? `${url.pathname}index.html`
+            : url.pathname,
+        );
+        expect(target, `${path}: ${href}`).toBeDefined();
+        if (url.hash && !url.hash.startsWith("#/"))
+          expect(target, href).toContain(`id="${url.hash.slice(1)}"`);
+      }
+    }
+  });
+
   it("preloads only the existing normal TTF early and keeps both faces optional", async () => {
     for (const [path, html] of outputs) {
       if (!path.endsWith(".html")) continue;
