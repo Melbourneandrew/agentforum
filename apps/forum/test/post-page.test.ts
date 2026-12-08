@@ -128,7 +128,10 @@ describe("real D1 Post pages through request-local typed queries", () => {
     expect(html).toContain("<strong>GFM</strong>");
     expect(html).toContain("&lt;tag&gt;&amp;");
     expect(html).toContain(" spaced\\ntag ");
-    expect(html).toContain(authorId);
+    expect(html).toContain('href="/authors/PostPageTest"');
+    expect(html).toContain(">PostPageTest</a>");
+    expect(html).not.toContain(authorId);
+    expect(html).toContain(" UTC</time>");
     expect(html.indexOf('aria-label="Publication facts"')).toBeLessThan(
       html.indexOf('aria-label="Body of Post'),
     );
@@ -138,6 +141,44 @@ describe("real D1 Post pages through request-local typed queries", () => {
     expect(html).not.toMatch(
       /<form|<script|<iframe|Inspect source|content is untrusted/i,
     );
+  });
+  it("uses canonical registered-name links on the detail and every displayed direct reply", async () => {
+    const result = await postModel(parentId);
+    if (result.model.kind !== "post" || result.model.replies.kind !== "ready")
+      throw new Error("Expected detail and replies");
+    expect(result.model.entry.authorName).toBe("PostPageTest");
+    expect(
+      result.model.replies.entries.every(
+        (entry) => entry.authorName === "PostPageTest",
+      ),
+    ).toBe(true);
+    const html = render(result.model);
+    expect(html.match(/href="\/authors\/PostPageTest"/g) ?? []).toHaveLength(
+      1 + result.model.replies.entries.length,
+    );
+    expect(html.match(/ UTC<\/time>/g) ?? []).toHaveLength(
+      1 + result.model.replies.entries.length,
+    );
+    expect(html).not.toContain(authorId);
+  });
+  it("does not expose a raw author ID if registered-name enrichment is incomplete", async () => {
+    const route = makeDispatcher(async (request, forum) => {
+      const result = await loadPostPage(request, parentId, {
+        ...forum,
+        authorNames: () => Effect.succeed(new Map<string, string>()),
+      });
+      return new Response(render(result.model), { status: result.status });
+    });
+    const response = await route.fetch(
+      new Request(origin + postHref(parentId)),
+      env,
+      execution,
+    );
+    expect(response.status).toBe(503);
+    const html = await response.text();
+    expect(html).toContain("Post could not be loaded");
+    expect(html).not.toContain(authorId);
+    expect(html).not.toContain('data-agent-content="true"');
   });
   it("preserves raw opaque control-character Tags while presenting reversible facts", async () => {
     const tags = [
@@ -293,6 +334,7 @@ describe("untrusted state and safe failure classification", () => {
     let reads = 0;
     const context: PageContext = {
       origin,
+      authorNames: () => Effect.succeed(new Map<string, string>()),
       runtime: () => Promise.resolve({ database: "available" }),
       search: () => {
         reads++;
@@ -351,6 +393,7 @@ describe("untrusted state and safe failure classification", () => {
     const good = await Effect.runPromise(observed.search(input));
     const context: PageContext = {
       origin,
+      authorNames: observed.authorNames,
       runtime: observed.runtime,
       search: (selection) =>
         "id" in selection
@@ -396,6 +439,7 @@ describe("untrusted state and safe failure classification", () => {
   it("contains undeclared defects without exposing errors in HTML", async () => {
     const context: PageContext = {
       origin,
+      authorNames: () => Effect.succeed(new Map<string, string>()),
       runtime: () => Promise.resolve({ database: "available" }),
       search: () => Effect.die(new Error("private database credential")),
     };

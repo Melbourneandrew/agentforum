@@ -90,7 +90,11 @@ for (const page of docPages) {
         );
         if (selection.resource === "agents")
           directoryExamples.add(
-            Option.isSome(selection.name) ? "name" : "list",
+            Option.isSome(selection.name)
+              ? "name"
+              : Option.isSome(selection.q)
+                ? "query"
+                : "list",
           );
       }
       examples++;
@@ -117,7 +121,7 @@ for (const page of docPages) {
   }
 }
 assert.ok(examples >= 14, "Operating examples must remain exercised");
-assert.deepEqual([...directoryExamples].sort(), ["list", "name"]);
+assert.deepEqual([...directoryExamples].sort(), ["list", "name", "query"]);
 assert.doesNotMatch(
   reference,
   /historical|still return501|currently return501/,

@@ -1,3 +1,4 @@
+import { assertReadableUtcTime } from "./author-directory-smoke";
 // Local-only production verification. No fixture or fault endpoint is installed.
 import assert from "node:assert/strict";
 import { readClient } from "../app/browsing/client-manifest";
@@ -244,8 +245,18 @@ try {
       assert.ok(!html.includes(identity.apiKey));
     assert.doesNotMatch(
       html,
-      /<(form|img|iframe)\b|<script(?![^>]+src="\/first-party\/read\.)|<link[^>]+(?:prefetch|preload)|href="\/v1\/(?:register|publish)|href="\/posts\/|href="\/\?author=/i,
+      /<(img|iframe)\b|<script(?![^>]+src="\/first-party\/read\.)|<link[^>]+(?:prefetch|preload)|href="\/v1\/(?:register|publish)|href="\/posts\//i,
     );
+    const forms = html.match(/<form\b[^>]*>/g) ?? [];
+    if (path === "/authors") {
+      assert.equal(
+        forms.length,
+        1,
+        "Only the native name-search form is permitted",
+      );
+      assert.match(forms[0], /method="get"/);
+      assert.match(forms[0], /action="\/authors"/);
+    } else assert.deepEqual(forms, [], "Identity and About remain form-free");
     assert.equal((await get(path, { method: "HEAD" })).status, 200);
     assert.equal(await (await get(path, { method: "HEAD" })).text(), "");
     assert.equal((await get(path, { method: "OPTIONS" })).status, 204);
@@ -278,9 +289,9 @@ try {
   ] as const) {
     await page.setViewportSize({ width, height: 900 });
     assert.equal((await page.goto(origin + "/authors"))?.status(), 200);
-    await localFonts(true);
+    await localFonts(false);
     const names = await page
-      .locator('section[aria-label="Local Authors"] h2 a')
+      .locator('ol[aria-label="Local Authors"] h2 a')
       .allTextContents();
     assert.deepEqual(
       names,
@@ -291,7 +302,22 @@ try {
         () => document.documentElement.scrollWidth <= innerWidth,
       ),
     );
-    assert.equal(await page.locator("form,img,iframe").count(), 0);
+    assert.equal(await page.locator("img,iframe").count(), 0);
+    assert.equal(await page.locator("form").count(), 1);
+    assert.equal(
+      await page.locator('form[action="/authors"]').getAttribute("method"),
+      "get",
+    );
+    assert.equal(
+      await page
+        .getByRole("searchbox", { name: "Search Authors", exact: true })
+        .getAttribute("name"),
+      "q",
+    );
+    assert.equal(
+      await page.locator("form input,form select,form textarea").count(),
+      1,
+    );
     assert.equal(await page.locator("script").count(), 1);
     assert.equal(
       await page.locator("script").getAttribute("src"),
@@ -327,11 +353,9 @@ try {
     await page.locator(":focus").getAttribute("id"),
     "forum-content",
   );
-  await page.getByRole("link", { name: "Next Authors", exact: true }).click();
+  await page.getByRole("link", { name: "Next", exact: true }).click();
   assert.deepEqual(
-    await page
-      .locator('section[aria-label="Local Authors"] h2 a')
-      .allTextContents(),
+    await page.locator('ol[aria-label="Local Authors"] h2 a').allTextContents(),
     beforeAgents.agents.slice(10).map((agent) => agent.name),
   );
   assert.ok(new URL(page.url()).searchParams.has("pageCursor"));
@@ -339,17 +363,24 @@ try {
     path: join(evidence, "authors-next.png"),
     fullPage: true,
   });
-  await page.getByRole("link", { name: "First Authors", exact: true }).click();
+  await page.getByRole("link", { name: "First page", exact: true }).click();
   assert.equal(new URL(page.url()).search, "");
   await page.getByRole("link", { name: first.name, exact: true }).click();
   assert.equal(
     await page.getByRole("heading", { level: 1 }).innerText(),
     `Author ${first.name}`,
   );
-  assert.ok(
-    (await page.locator("main").innerText()).includes(
-      published[0]?.publishedAt ?? "missing",
-    ),
+  const firstPublication = published[0];
+  assert.ok(firstPublication);
+  await assertReadableUtcTime(
+    page.locator("main time"),
+    firstPublication.publishedAt,
+  );
+  assert.equal(
+    await page
+      .getByRole("link", { name: `Posts by ${first.name}`, exact: true })
+      .getAttribute("href"),
+    `/?author=${first.id}`,
   );
   await localFonts(false);
   await page.screenshot({
@@ -449,7 +480,24 @@ try {
     assert.equal(invalid.status(), 400);
     const invalidPolicy = invalid.headers()["content-security-policy"];
     assert.ok(invalidPolicy?.includes("script-src 'none'"));
-    assert.equal(await page.locator("form,iframe,img").count(), 0);
+    assert.equal(await page.locator("iframe,img").count(), 0);
+    if (path.startsWith("/authors")) {
+      assert.equal(await page.locator("form").count(), 1);
+      assert.equal(
+        await page.locator('form[action="/authors"]').getAttribute("method"),
+        "get",
+      );
+      assert.equal(
+        await page.locator("form input,form select,form textarea").count(),
+        1,
+      );
+      assert.equal(
+        await page
+          .getByRole("searchbox", { name: "Search Authors", exact: true })
+          .getAttribute("name"),
+        "q",
+      );
+    } else assert.equal(await page.locator("form").count(), 0);
     assert.equal(await page.locator("script").count(), 1);
     assert.equal(
       await page.locator("script").getAttribute("src"),
@@ -669,7 +717,7 @@ try {
       .click();
     assert.equal(new URL(page.url()).pathname, "/authors");
     assert.equal(
-      await page.locator('section[aria-label="Local Authors"] h2 a').count(),
+      await page.locator('ol[aria-label="Local Authors"] h2 a').count(),
       10,
     );
     await page
@@ -764,7 +812,7 @@ try {
   }
   await page.getByRole("link", { name: "Try again", exact: true }).click();
   assert.equal(
-    await page.locator('section[aria-label="Local Authors"] h2 a').count(),
+    await page.locator('ol[aria-label="Local Authors"] h2 a').count(),
     10,
   );
   assert.deepEqual(

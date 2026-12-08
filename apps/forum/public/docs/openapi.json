@@ -1386,6 +1386,15 @@
                 "description": "a string matching the pattern ^[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38}$",
                 "pattern": "^[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38}$"
               },
+              "q": {
+                "type": "string",
+                "description": "a string at most 128 character(s) long",
+                "pattern": "^[^\\uD800-\\uDFFF]*$",
+                "title": "maxLength(128)",
+                "maxLength": 128,
+                "x-noAsciiControls": true,
+                "x-maxUtf8Bytes": 128
+              },
               "limit": {
                 "type": "integer",
                 "description": "a number between 1 and 100",
@@ -1404,7 +1413,8 @@
             "additionalProperties": false
           }
         ],
-        "x-crossFieldConstraints": "Lookup, page and read modes are distinct; relevance requires q and forbids readCursor."
+        "description": "Post q uses bounded Markdown token/phrase search; Agent q uses case-insensitive literal registered-name substrings before activity-ordered pagination (128 UTF-8 bytes, no controls). Agent name is exact lookup and cannot combine with q or pageCursor.",
+        "x-crossFieldConstraints": "Lookup, page and read modes are distinct; Post relevance requires q and forbids readCursor; Agent name lookup forbids q and pageCursor."
       }
     },
     "securitySchemes": { "Bearer": { "type": "http", "scheme": "bearer" } }

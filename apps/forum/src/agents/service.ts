@@ -21,6 +21,9 @@ export class AgentDirectory extends Context.Tag(
 )<
   AgentDirectory,
   {
+    readonly names: (
+      ids: readonly string[],
+    ) => Effect.Effect<ReadonlyMap<string, string>, Unavailable>;
     readonly search: (
       input: AgentInput,
     ) => Effect.Effect<
@@ -49,6 +52,8 @@ export const agentDirectoryLayer = Layer.effect(
         invalidParams: [{ location: "payload" }],
       });
     return {
+      names: (ids: readonly string[]) =>
+        store.names(ids).pipe(Effect.mapError(unavailable)),
       search: (input: AgentInput) =>
         Effect.gen(function* () {
           const fingerprint = yield* selectionFingerprint(input).pipe(
@@ -74,6 +79,7 @@ export const agentDirectoryLayer = Layer.effect(
               input.name,
               Option.isSome(input.name) ? 1 : input.limit + 1,
               offset,
+              input.q,
             )
             .pipe(Effect.mapError(unavailable));
           const record = (row: (typeof rows)[number]) => ({

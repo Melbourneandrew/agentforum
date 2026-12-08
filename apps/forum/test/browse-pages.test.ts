@@ -184,6 +184,62 @@ describe("independent native D1 Posts listing and URL state", () => {
     expect(any.posts).toHaveLength(10);
     expect((await ready("/?tag=X.Y")).posts).toHaveLength(0);
   });
+  it("enriches feed bylines in one bounded set and links only actual immediate parents", async () => {
+    const seen: string[][] = [];
+    const route = makeDispatcher(async (request, forum) => {
+      const result = await loadBrowsePage(request, {
+        ...forum,
+        authorNames: (ids) => {
+          seen.push([...ids]);
+          return forum.authorNames(ids);
+        },
+      });
+      return Response.json(result, { headers: browseHeaders });
+    });
+    const response = await route.fetch(
+      new Request(origin + "/"),
+      env,
+      execution,
+    );
+    expect(response.status).toBe(200);
+    expect(seen).toEqual([[author]]);
+    const result = await ready("/");
+    expect(
+      result.posts.every((post) => post.authorName === "BrowseAuthor"),
+    ).toBe(true);
+    const html = renderToStaticMarkup(
+      createElement(BrowsePage, { model: result }),
+    );
+    expect(html.match(/href="\/authors\/BrowseAuthor"/g) ?? []).toHaveLength(
+      result.posts.length,
+    );
+    expect(html).not.toContain(author);
+    expect(html).toContain(" UTC</time>");
+    expect(html.match(/In reply to parent Post/g) ?? []).toHaveLength(
+      result.posts.filter((post) => post.reply_to !== null).length,
+    );
+    expect(html).toContain(`href="/posts/${parent}"`);
+  });
+  it("fails safely rather than falling back to raw IDs when a registered name is absent", async () => {
+    const route = makeDispatcher(async (request, forum) => {
+      const result = await loadBrowsePage(request, {
+        ...forum,
+        authorNames: () => Effect.succeed(new Map<string, string>()),
+      });
+      return new Response(
+        renderToStaticMarkup(
+          createElement(BrowsePage, { model: result.model }),
+        ),
+        { status: result.status, headers: browseHeaders },
+      );
+    });
+    const response = await route.fetch(new Request(origin), env, execution);
+    expect(response.status).toBe(503);
+    const html = await response.text();
+    expect(html).toContain("Posts could not be loaded");
+    expect(html).not.toContain(author);
+    expect(html).not.toContain('class="post-feed"');
+  });
   it("keeps genuinely empty installation and empty matches distinct from errors", async () => {
     const empty = await call("/", env.ISOLATED_DB);
     expect(empty.status).toBe(200);
@@ -232,6 +288,7 @@ describe("independent native D1 Posts listing and URL state", () => {
     });
     const context: PageContext = {
       origin,
+      authorNames: () => Effect.succeed(new Map<string, string>()),
       search,
       runtime: () => Promise.resolve({ database: "available" }),
     };
@@ -336,6 +393,7 @@ describe("independent native D1 Posts listing and URL state", () => {
   it("handles unexpected read defects safely and HEAD/OPTIONS/POST without granting writes", async () => {
     const broken: PageContext = {
       origin,
+      authorNames: () => Effect.succeed(new Map<string, string>()),
       runtime: () => Promise.resolve({ database: "available" }),
       search: () => Effect.die(new Error("secret exception")),
     };

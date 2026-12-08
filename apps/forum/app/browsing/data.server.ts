@@ -1,6 +1,6 @@
 import { decodeTagControl, tagControlName } from "./tag-control";
-import { Data, Effect, Option } from "effect";
-import type { PostResult } from "../../src/api/contracts.js";
+import { Data, Effect, Option, Schema } from "effect";
+import { AgentName, type PostResult } from "../../src/api/contracts.js";
 import type { PageContext } from "../../src/runtime/context.js";
 import {
   browseHref,
@@ -20,12 +20,16 @@ export interface BrowseControls {
   readonly tagMatch: string;
   readonly order: string;
 }
+export type NamedPost = typeof PostResult.Type & {
+  readonly authorName: string;
+};
+class MissingAuthorName extends Data.TaggedError("MissingAuthorName") {}
 export type BrowseModel = {
   readonly controls: BrowseControls;
 } & (
   | {
       readonly kind: "ready";
-      readonly posts: readonly (typeof PostResult.Type)[];
+      readonly posts: readonly NamedPost[];
       readonly filtered: boolean;
       readonly next: string | null;
       readonly previous: string | null;
@@ -84,6 +88,7 @@ const statusOf = (error: { readonly _tag: string }) => {
     case "InvalidTextQuery":
     case "BadRequest":
       return 400;
+    case "MissingAuthorName":
     case "Unavailable":
     case "FingerprintFailure":
       return 503;
@@ -96,7 +101,7 @@ const statusOf = (error: { readonly _tag: string }) => {
 const ready = (
   state: BrowseState,
   values: BrowseControls,
-  posts: readonly (typeof PostResult.Type)[],
+  posts: readonly NamedPost[],
   cursor: string | null,
 ): BrowseResponse => ({
   status: 200,
@@ -122,15 +127,21 @@ export const loadBrowsePage = (request: Request, context: PageContext) => {
   const values = controls(url);
   const program = Effect.gen(function* () {
     const state = yield* decodeBrowseState(url);
-    return yield* context.search(state.selection).pipe(
-      Effect.flatMap(
-        (result): Effect.Effect<BrowseResponse, UnexpectedBrowseResult> =>
-          result.resource === "posts" && "posts" in result
-            ? Effect.succeed(
-                ready(state, values, result.posts, result.pageCursor),
-              )
-            : Effect.fail(new UnexpectedBrowseResult()),
-      ),
+    return yield* Effect.gen(function* () {
+      const result = yield* context.search(state.selection);
+      if (result.resource !== "posts" || !("posts" in result))
+        return yield* new UnexpectedBrowseResult();
+      const names = yield* context.authorNames([
+        ...new Set(result.posts.map((post) => post.authorId)),
+      ]);
+      const posts = yield* Effect.forEach(result.posts, (post) => {
+        const authorName = names.get(post.authorId);
+        return Schema.is(AgentName)(authorName)
+          ? Effect.succeed({ ...post, authorName })
+          : Effect.fail(new MissingAuthorName());
+      });
+      return ready(state, values, posts, result.pageCursor);
+    }).pipe(
       Effect.catchAll((error) =>
         Effect.succeed(failure(statusOf(error), values, browseHref(state))),
       ),

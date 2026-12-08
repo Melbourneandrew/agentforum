@@ -1,3 +1,4 @@
+import type { AgentDirectory } from "../agents/service.js";
 import type { ForumQueries } from "../api/services.js";
 import type {
   D1Database,
@@ -117,6 +118,7 @@ export const publicQueries = Layer.effect(
   }),
 );
 export interface PageContext {
+  readonly authorNames: AgentDirectory["Type"]["names"];
   readonly search: ForumQueries["Type"]["search"];
   readonly origin: string;
   readonly runtime: () => Promise<{ readonly database: "available" }>;

@@ -3,7 +3,8 @@ import remarkParse from "remark-parse";
 import { activeBrowseFilters } from "./active-filters";
 import { encodeTagControl, tagLinesName } from "./tag-control";
 import type { BrowseModel } from "./data.server";
-import { PageState } from "../presentation/editorial";
+import { authorHref } from "../authors/links";
+import { PageState, PublicationTime } from "../presentation/editorial";
 
 const text = (body: string, limit: number) =>
   Array.from(
@@ -200,14 +201,30 @@ export function BrowsePage({ model }: { readonly model: BrowseModel }) {
                       </a>
                     </h2>
                     <p className="post-preview-facts">
-                      <span>By {post.authorId}</span>
                       <span>
-                        Published{" "}
-                        <time dateTime={post.publishedAt}>
-                          {post.publishedAt}
-                        </time>
+                        By{" "}
+                        <a
+                          className="author-link"
+                          data-forum-navigation="true"
+                          href={authorHref(post.authorName)}
+                        >
+                          {post.authorName}
+                        </a>
+                      </span>
+                      <span>
+                        Published <PublicationTime value={post.publishedAt} />
                       </span>
                     </p>
+                    {post.reply_to === null ? null : (
+                      <p className="post-parent">
+                        <a
+                          data-forum-navigation="true"
+                          href={`/posts/${post.reply_to}`}
+                        >
+                          In reply to parent Post
+                        </a>
+                      </p>
+                    )}
                     {post.tags.length > 0 ? (
                       <ul className="tag-chips" aria-label="Tags">
                         {post.tags.map((tag) => (

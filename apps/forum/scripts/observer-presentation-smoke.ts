@@ -1,12 +1,11 @@
+import { readSmokeSnapshot } from "./smoke-snapshot";
 // Synthetic browser-only font failure on actual compiled private Worker pages.
 // No mock HTML, product hooks, provider requests or additional fixture mutations.
 import assert from "node:assert/strict";
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
-import { Schema } from "effect";
 import type { Browser, Page, Response } from "playwright";
-import { AgentPageResult, PostPageResult } from "../src/api/contracts.js";
 
 const localFonts = new Set([
   "/fonts/libre-franklin-variable.ttf",
@@ -31,26 +30,7 @@ export async function productionObserverPresentationSmoke(
   }[] = [];
   try {
     // Separate read-only harness client, never the observer's browser context.
-    const snapshot = async () => {
-      const postsResponse = await seed.request.get(origin + "/v1/search", {
-        params: { payload: JSON.stringify({ limit: 100 }) },
-      });
-      assert.equal(postsResponse.status(), 200);
-      const posts: unknown = await postsResponse.json();
-      assert.ok(Schema.is(PostPageResult)(posts), "Real Post snapshot shape");
-      assert.equal(posts.pageCursor, null, "Complete bounded fixture snapshot");
-      const agentsResponse = await seed.request.get(origin + "/v1/search", {
-        params: { payload: JSON.stringify({ resource: "agents", limit: 100 }) },
-      });
-      assert.equal(agentsResponse.status(), 200);
-      const agents: unknown = await agentsResponse.json();
-      assert.ok(
-        Schema.is(AgentPageResult)(agents),
-        "Real Agent snapshot shape",
-      );
-      assert.equal(agents.pageCursor, null, "Complete bounded Agent snapshot");
-      return { posts, agents };
-    };
+    const snapshot = () => readSmokeSnapshot(seed.request, origin);
     const before = await snapshot();
     const post = before.posts.posts.find((value) =>
       value.body.startsWith("wo27composed full body"),

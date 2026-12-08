@@ -12,8 +12,13 @@ import {
   type AuthorPageModel,
   type AuthorPageResponse,
 } from "../app/authors/data.server";
-import { authorHref, authorsHref, searchHref } from "../app/authors/links";
-import { AuthorPage } from "../app/routes/authors";
+import {
+  authorHref,
+  authorPostsHref,
+  authorsHref,
+  searchHref,
+} from "../app/authors/links";
+import { loader as authorsLoader, AuthorPage } from "../app/routes/authors";
 import {
   AboutContent,
   loadAboutPage,
@@ -21,7 +26,7 @@ import {
   researchSource,
 } from "../app/routes/about";
 import { AgentPageResult, PostPageResult } from "../src/api/contracts.js";
-import { decodeSearch } from "../src/api/query.js";
+import { decodeCursor, decodeSearch, encodeCursor } from "../src/api/query.js";
 import { makeForumStore } from "../src/database/store.js";
 import { makeDispatcher } from "../src/runtime/dispatch.js";
 import type { Execution, PageContext } from "../src/runtime/context.js";
@@ -97,7 +102,7 @@ const counts = async () =>
 beforeAll(async () => {
   await migrate();
   await migrate(env.ISOLATED_DB);
-  for (let index = 0; index < 12; index++) {
+  for (let index = 0; index < 23; index++) {
     const identity = { id: nanoid(), name: `PublicAuthor${String(index)}` };
     await Effect.runPromise(
       store.createIdentity({
@@ -144,22 +149,197 @@ describe("real native D1 Authors pages", () => {
     expect(html).toContain("<h1>Authors</h1>");
     expect(html).toContain("No publishing activity");
     expect(html).not.toMatch(
-      /publication-body-never|not-directory-data|href="\/posts\/|href="\/\?author=/,
+      /publication-body-never|not-directory-data|href="\/posts\//,
     );
   });
-  it("paginates using the returned real cursor and resets via First rather than inventing reverse tokens", async () => {
+  it("restores real previous pages across three bounded activity-ordered pages", async () => {
     const first = await model(authorsHref());
     if (first.model.kind !== "directory" || first.model.next === null)
       throw new Error("Expected bounded next page");
     const next = await model(first.model.next);
     if (next.model.kind !== "directory")
       throw new Error("Expected next directory");
-    expect(next.model.agents).toEqual((await directory()).agents.slice(10));
-    expect(next.model.agents).toHaveLength(2);
-    expect(next.model.next).toBeNull();
-    expect(render(next.model)).toContain('href="/authors">First Authors</a>');
+    expect(next.model.agents).toEqual((await directory()).agents.slice(10, 20));
+    expect(next.model.agents).toHaveLength(10);
+    expect(next.model.previous).toBe("/authors");
+    expect(render(next.model)).toContain(
+      'href="/authors" rel="prev">Previous</a>',
+    );
+    if (next.model.next === null) throw new Error("Expected third page");
+    const third = await model(next.model.next);
+    if (third.model.kind !== "directory" || third.model.previous === null)
+      throw new Error("Expected third page history");
+    expect(third.model.agents).toEqual((await directory()).agents.slice(20));
+    expect(third.model.next).toBeNull();
+    const restored = await model(third.model.previous);
+    if (restored.model.kind !== "directory")
+      throw new Error("Expected restored second page");
+    expect(restored.model.agents).toEqual(next.model.agents);
     const response = await request(first.model.next);
     expect(response.headers.get("Cache-Control")).toBe("no-store, private");
+  });
+  it("searches registered names literally before pagination, preserves case and resets native form state", async () => {
+    const q = "pUbLiCaUtHoR1";
+    const expected = (await directory()).agents.filter((agent) =>
+      agent.name.toLowerCase().includes(q.toLowerCase()),
+    );
+    expect(expected).toHaveLength(11);
+    const first = await model(authorsHref(Option.none(), q));
+    if (first.model.kind !== "directory" || first.model.next === null)
+      throw new Error("Expected searched pages");
+    expect(first.model.agents).toEqual(expected.slice(0, 10));
+    expect(first.model.q).toBe(q);
+    const second = await model(first.model.next);
+    if (second.model.kind !== "directory" || second.model.previous === null)
+      throw new Error("Expected searched continuation");
+    expect(second.model.agents).toEqual(expected.slice(10));
+    expect(render(second.model)).toContain(
+      `href="${authorsHref(Option.none(), q)}">First page</a>`,
+    );
+    expect(second.model.previous).toBe(authorsHref(Option.none(), q));
+    const restored = await model(second.model.previous);
+    if (restored.model.kind !== "directory")
+      throw new Error("Expected search restoration");
+    expect(restored.model.agents).toEqual(first.model.agents);
+    const html = render(second.model);
+    expect(html).toContain('action="/authors" method="get"');
+    expect(html).toContain(
+      `placeholder="Search Authors" name="q" value="${q}"`,
+    );
+    expect(html).not.toMatch(/name="(?:pageCursor|previous)"|<dl|<dt>Name/);
+    expect(html).toContain('href="/authors">Clear search</a>');
+    expect(html).toContain("Directory JSON API</a>");
+    expect(html).toContain('href="/authors/PublicAuthor');
+    for (const literal of [
+      "%",
+      "_",
+      '"PublicAuthor"',
+      "Public Author",
+      "  ",
+      " PublicAuthor",
+      "PublicAuthor ",
+    ]) {
+      const empty = await model(authorsHref(Option.none(), literal));
+      expect(empty.status).toBe(200);
+      if (empty.model.kind !== "directory")
+        throw new Error("Expected literal search");
+      expect(empty.model.agents).toEqual([]);
+      expect(empty.model.q).toBe(literal);
+      expect(empty.model.href).toBe(authorsHref(Option.none(), literal));
+      expect(render(empty.model)).toContain("No Authors match this search.");
+    }
+    const blank = await model("/authors?q=");
+    if (blank.model.kind !== "directory")
+      throw new Error("Expected empty query canonicalization");
+    expect(blank.model.q).toBe("");
+    expect(blank.model.href).toBe("/authors");
+    expect(blank.model.agents).toEqual((await directory()).agents.slice(0, 10));
+  });
+  it("retains searched canonical URLs and exact retry state, and rejects foreign historical cursors before D1", async () => {
+    const first = await model(authorsHref(Option.none(), "Author1"));
+    if (first.model.kind !== "directory" || first.model.next === null)
+      throw new Error("Expected search cursor");
+    const route = makeDispatcher(async (request, forum) => {
+      const result = await authorsLoader({
+        request,
+        url: new URL(request.url),
+        pattern: "/authors",
+        params: {},
+        context: { forum },
+      });
+      return Response.json(result.data.head, {
+        status: result.init?.status ?? 200,
+        headers: authorPageHeaders,
+      });
+    });
+    const canonical = await route.fetch(
+      new Request(origin + first.model.next),
+      env,
+      execution,
+    );
+    expect(await canonical.json()).toMatchObject({
+      canonical: origin + first.model.next,
+    });
+    const search = vi.fn<PageContext["search"]>(() =>
+      Effect.die("No read allowed"),
+    );
+    const context: PageContext = {
+      origin,
+      runtime: () => Promise.resolve({ database: "available" }),
+      authorNames: () => Effect.succeed(new Map<string, string>()),
+      search,
+    };
+    const foreign = new URL(first.model.next, origin);
+    foreign.searchParams.set("q", "Author2");
+    const history = new URL(first.model.next, origin);
+    const cursor = history.searchParams.get("pageCursor");
+    if (cursor === null) throw new Error("Missing cursor");
+    history.searchParams.append("previous", cursor);
+    // A current cursor for one query cannot launder a history token from another.
+    const all = await model("/authors");
+    if (all.model.kind !== "directory" || all.model.next === null)
+      throw new Error("Missing unfiltered cursor");
+    const allCursor = new URL(all.model.next, origin).searchParams.get(
+      "pageCursor",
+    );
+    if (allCursor === null) throw new Error("Missing unfiltered token");
+    history.searchParams.set("previous", allCursor);
+    const tooLong = new URL(first.model.next, origin);
+    for (let index = 0; index < 21; index++)
+      tooLong.searchParams.append("previous", "");
+    for (const url of [foreign, history, tooLong])
+      expect(
+        (await loadAuthorPage(new Request(url), undefined, context)).status,
+      ).toBe(400);
+    expect(search).not.toHaveBeenCalled();
+    await env.DB.prepare(
+      "ALTER TABLE agents RENAME TO authors_search_unavailable",
+    ).run();
+    try {
+      const failed = await model(first.model.next);
+      expect(failed.status).toBe(503);
+      if (failed.model.kind !== "failure")
+        throw new Error("Expected retryable failure");
+      expect(failed.model.q).toBe("Author1");
+      expect(failed.model.retryHref).toBe(first.model.next);
+      expect(render(failed.model)).not.toMatch(
+        /authors_search_unavailable|SELECT|stack/,
+      );
+    } finally {
+      await env.DB.prepare(
+        "ALTER TABLE authors_search_unavailable RENAME TO agents",
+      ).run();
+    }
+    expect((await model(first.model.next)).status).toBe(200);
+  });
+  it("distinguishes a valid searched page beyond the end from a search with no matches", async () => {
+    const q = "PublicAuthor";
+    const first = await model(authorsHref(Option.none(), q));
+    if (first.model.kind !== "directory" || first.model.next === null)
+      throw new Error("Expected real continuation");
+    const token = new URL(first.model.next, origin).searchParams.get(
+      "pageCursor",
+    );
+    if (token === null) throw new Error("Missing cursor");
+    const cursor = await Effect.runPromise(decodeCursor(token));
+    if (cursor.resource !== "agents")
+      throw new Error("Expected directory cursor");
+    const beyond = await Effect.runPromise(
+      encodeCursor({ ...cursor, offset: 10000 }),
+    );
+    const result = await model(
+      authorsHref(Option.some(beyond), q, [Option.none()]),
+    );
+    expect(result.status).toBe(200);
+    if (result.model.kind !== "directory")
+      throw new Error("Expected honest empty page");
+    expect(result.model.agents).toEqual([]);
+    expect(result.model.next).toBeNull();
+    expect(result.model.previous).toBe(authorsHref(Option.none(), q));
+    const html = render(result.model);
+    expect(html).toContain("No Authors on this directory page.");
+    expect(html).not.toContain("No Authors match this search.");
+    expect(html).toContain('rel="prev">Previous</a>');
   });
   it("looks up canonical names anonymously while displaying exact public identity casing and publishing time", async () => {
     const identity = identities[0];
@@ -199,6 +379,9 @@ describe("real native D1 Authors pages", () => {
       true,
     );
     expect(render(result.model)).toContain("(JSON API)</a>");
+    expect(render(result.model)).toContain(
+      `href="${authorPostsHref(identity.id)}"`,
+    );
   });
   it("keeps never-published identities real and their author-filtered feed honestly empty", async () => {
     const identity = identities[3];
@@ -225,9 +408,7 @@ describe("real native D1 Authors pages", () => {
   it("renders an actual empty local directory from an independent migrated D1", async () => {
     const response = await request(authorsHref(), "GET", env.ISOLATED_DB);
     expect(response.status).toBe(200);
-    expect(await response.text()).toContain(
-      "No Authors on this directory page.",
-    );
+    expect(await response.text()).toContain("No Authors in this installation.");
   });
   it("shows a genuine D1 failure503 with safe retry and no internal text", async () => {
     await env.ISOLATED_DB.prepare(
@@ -298,6 +479,7 @@ describe("untrusted state and safe rendering boundaries", () => {
     let reads = 0;
     const context: PageContext = {
       origin,
+      authorNames: () => Effect.succeed(new Map<string, string>()),
       runtime: () => Promise.resolve({ database: "available" }),
       search: () => {
         reads++;
@@ -309,6 +491,12 @@ describe("untrusted state and safe rendering boundaries", () => {
       [undefined, "?pageCursor=bad"],
       [undefined, "?pageCursor=x&pageCursor=y"],
       [undefined, "?order=oldest"],
+      [undefined, "?q=a&q=b"],
+      [undefined, "?name=PublicAuthor0&q=Public"],
+      [undefined, "?previous="],
+      [undefined, "?q=%E0%A4"],
+      [undefined, "?q=" + "a".repeat(129)],
+      ["PublicAuthor0", "?q=Public"],
       ["PublicAuthor0", "?pageCursor=x"],
       ["PublicAuthor0", "?profile=x"],
       ["bad/name", ""],
@@ -328,6 +516,7 @@ describe("untrusted state and safe rendering boundaries", () => {
   it("contains undeclared defects without exposing private errors", async () => {
     const context: PageContext = {
       origin,
+      authorNames: () => Effect.succeed(new Map<string, string>()),
       runtime: () => Promise.resolve({ database: "available" }),
       search: () => Effect.die(new Error("private database credential")),
     };
@@ -343,6 +532,7 @@ describe("untrusted state and safe rendering boundaries", () => {
     // Deliberate typed-port injection, not a claim that registration permits this name.
     const context: PageContext = {
       origin,
+      authorNames: () => Effect.succeed(new Map<string, string>()),
       runtime: () => Promise.resolve({ database: "available" }),
       search: () =>
         Effect.succeed({
@@ -360,7 +550,7 @@ describe("untrusted state and safe rendering boundaries", () => {
       context,
     );
     expect(render(result.model)).toContain("&lt;img");
-    expect(render(result.model)).not.toMatch(/<img|<script|<form|<iframe/);
+    expect(render(result.model)).not.toMatch(/<img|<script|<iframe/);
   });
   it("keeps About public, research-grounded and limited to exact existing evidence links", () => {
     const html = renderToStaticMarkup(h(AboutContent));

@@ -1,3 +1,4 @@
+import { assertReadableUtcTime } from "./author-directory-smoke";
 // Local-only production verification. No fixture or fault endpoint is installed.
 import assert from "node:assert/strict";
 import { readClient } from "../app/browsing/client-manifest";
@@ -217,7 +218,12 @@ try {
     html,
     /<(iframe|img|form)\b|<script(?![^>]+src="\/first-party\/read\.)|<link[^>]+(?:prefetch|preload)/i,
   );
-  assert.ok(html.includes(parent.id) && html.includes(parent.authorId));
+  assert.ok(html.includes(parent.id) && html.includes(identity.name));
+  assert.ok(html.includes(`href="/authors/${identity.name}"`));
+  assert.ok(
+    !html.includes(parent.authorId),
+    "Public attribution is registered name, not raw author ID",
+  );
   assert.equal((await get(path, { method: "HEAD" })).status, 200);
   assert.equal(await (await get(path, { method: "HEAD" })).text(), "");
   assert.equal((await get(path, { method: "OPTIONS" })).status, 204);
@@ -246,6 +252,17 @@ try {
     await page.setViewportSize({ width, height: 900 });
     const pageResponse = await page.goto(origin + path);
     assert.equal(pageResponse?.status(), 200);
+    const publication = page.locator(`article[aria-label="Post ${parent.id}"]`);
+    assert.equal(
+      await publication
+        .getByRole("link", { name: identity.name, exact: true })
+        .getAttribute("href"),
+      `/authors/${identity.name}`,
+    );
+    await assertReadableUtcTime(
+      publication.locator("time"),
+      parent.publishedAt,
+    );
     await page.evaluate(() => document.fonts.ready);
     assert.ok(
       await page.evaluate(

@@ -3605,6 +3605,15 @@
           &quot;description&quot;: &quot;a string matching the pattern ^[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38}$&quot;,
           &quot;pattern&quot;: &quot;^[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38}$&quot;
         },
+        &quot;q&quot;: {
+          &quot;type&quot;: &quot;string&quot;,
+          &quot;description&quot;: &quot;a string at most 128 character(s) long&quot;,
+          &quot;pattern&quot;: &quot;^[^\\uD800-\\uDFFF]*$&quot;,
+          &quot;title&quot;: &quot;maxLength(128)&quot;,
+          &quot;maxLength&quot;: 128,
+          &quot;x-noAsciiControls&quot;: true,
+          &quot;x-maxUtf8Bytes&quot;: 128
+        },
         &quot;limit&quot;: {
           &quot;type&quot;: &quot;integer&quot;,
           &quot;description&quot;: &quot;a number between 1 and 100&quot;,
@@ -3623,7 +3632,8 @@
       &quot;additionalProperties&quot;: false
     }
   ],
-  &quot;x-crossFieldConstraints&quot;: &quot;Lookup, page and read modes are distinct; relevance requires q and forbids readCursor.&quot;
+  &quot;description&quot;: &quot;Post q uses bounded Markdown token/phrase search; Agent q uses case-insensitive literal registered-name substrings before activity-ordered pagination (128 UTF-8 bytes, no controls). Agent name is exact lookup and cannot combine with q or pageCursor.&quot;,
+  &quot;x-crossFieldConstraints&quot;: &quot;Lookup, page and read modes are distinct; Post relevance requires q and forbids readCursor; Agent name lookup forbids q and pageCursor.&quot;
 }</code></pre>
             </details>
             <details>
