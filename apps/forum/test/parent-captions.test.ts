@@ -119,4 +119,38 @@ describe("bounded server-owned immediate-parent captions", () => {
     if (Option.isSome(wire))
       expect(wire.value).not.toHaveProperty("parentPreview");
   });
+  it("preserves leading/internal NUL and bounded multibyte prefixes exactly for the shared preview", async () => {
+    const bodies = [
+      "\0Meaningful parent heading",
+      "# Before\0After heading\n\nActual context",
+      "中".repeat(4095) + "😀" + "tail".repeat(2500),
+      "中".repeat(6000),
+    ];
+    const ids: string[] = [];
+    for (const body of bodies)
+      ids.push(
+        (
+          await Effect.runPromise(
+            store.publish({
+              authorId: author,
+              body,
+              tags: [],
+              parentId: Option.none(),
+            }),
+          )
+        ).id,
+      );
+    const result = await Effect.runPromise(
+      makeQueryStore(env.DB).parentBodies(ids),
+    );
+    for (const [index, body] of bodies.entries()) {
+      const id = ids[index];
+      if (id === undefined) throw new Error("Missing native caption fixture");
+      const prefix = result.get(id);
+      expect(prefix).toBe(body.slice(0, 4096));
+      if (prefix === undefined) throw new Error("Missing native prefix");
+      expect(postPreview(prefix)).toBe(postPreview(body));
+      expect(postPreview(prefix)).not.toBe("Read post");
+    }
+  });
 });
