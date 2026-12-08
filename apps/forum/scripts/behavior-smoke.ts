@@ -434,6 +434,19 @@ export async function productionBehaviorSmoke(
         assert.equal(new URL(page.url()).pathname, "/");
         await capture("returned-posts");
         await audit();
+        assert.deepEqual(
+          await observer.cookies(),
+          [],
+          "Observer stores no cookies",
+        );
+        assert.deepEqual(
+          await page.evaluate(() => ({
+            local: Object.keys(localStorage),
+            session: Object.keys(sessionStorage),
+          })),
+          { local: [], session: [] },
+          "Observer stores no local/session data",
+        );
       } finally {
         await observer.close();
       }

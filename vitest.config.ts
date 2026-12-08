@@ -1,12 +1,22 @@
 import { defineConfig } from "vitest/config";
+import { releaseTestFiles } from "./scripts/verification-suites";
 
 export default defineConfig({
   test: {
-    include: ["scripts/**/*.test.ts"],
     environment: "node",
-    // Integration probes spawn real tools and temporarily add project inputs.
-    // Serial files avoid concurrent project mutation and cold typed-lint contention.
+    // Generator/negative probes mutate owned project inputs: do not parallelize files.
     fileParallelism: false,
     testTimeout: 15_000,
+    projects: [
+      {
+        extends: true,
+        test: {
+          name: "tooling",
+          include: ["scripts/**/*.test.ts"],
+          exclude: releaseTestFiles,
+        },
+      },
+      { extends: true, test: { name: "release", include: releaseTestFiles } },
+    ],
   },
 });

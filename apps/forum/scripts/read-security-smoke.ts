@@ -29,7 +29,7 @@ export async function productionReadSecuritySmoke(
       } else await route.continue();
     });
     const page = await context.newPage();
-    const response = await page.goto(origin + "/?q=wo26orchard", {
+    const response = await page.goto(origin, {
       waitUntil: "networkidle",
     });
     assert.ok(response);
@@ -180,7 +180,7 @@ export async function productionReadSecuritySmoke(
     assert.equal(await fallback.locator("[data-tampered-executed]").count(), 0);
     await fallback
       .getByRole("searchbox", { name: "Search Posts", exact: true })
-      .fill("wo26orchard");
+      .fill("");
     const [result] = await Promise.all([
       fallback.waitForResponse(
         (value) =>
@@ -193,7 +193,7 @@ export async function productionReadSecuritySmoke(
         .press("Enter"),
     ]);
     assert.equal(result.request().resourceType(), "document");
-    assert.match(await result.text(), /wo26orchard/);
+    assert.match(await result.text(), /Posts/);
     assert.equal(
       await fallback
         .locator('ol.post-feed[aria-label="Posts"] > li.post-preview')

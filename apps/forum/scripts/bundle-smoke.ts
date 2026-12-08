@@ -1,10 +1,10 @@
-import { productionAuthorDirectorySmoke } from "./author-directory-smoke";
+import { productionBehaviorSmoke } from "./behavior-smoke";
+import { productionReadSecuritySmoke } from "./read-security-smoke";
+import { productionLocalTimeSmoke } from "./time-presentation-smoke";
+import { productionFontStabilitySmoke } from "./font-stability-smoke";
 import { productionStyleCspSmoke } from "./style-csp-smoke";
-import { productionSearchControlsSmoke } from "./search-controls-smoke";
-import { productionObserverPresentationSmoke } from "./observer-presentation-smoke";
 import { productionCrawlerHeadSmoke } from "./crawler-head-smoke";
 import { readClient } from "../app/browsing/client-manifest";
-import { productionBrowseSmoke } from "./browse-smoke";
 import assert from "node:assert/strict";
 import { spawn, execFileSync } from "node:child_process";
 import { once } from "node:events";
@@ -24,6 +24,13 @@ import {
   PostPageResult,
   RelevancePageResult,
 } from "../src/api/contracts.js";
+
+const args = process.argv.slice(2);
+assert.ok(
+  args.length === 0 || (args.length === 1 && args[0] === "--fast"),
+  "Use bundle:smoke [--fast]",
+);
+const release = args.length === 0;
 
 const files = (await readdir("dist/server", { recursive: true })).filter(
   (path) => /\.m?js$/.test(path),
@@ -558,47 +565,8 @@ try {
     assert.match(guideText, /not yet qualified/);
     assert.match(guideText, /provider: not-run/);
     await context.close();
-    await productionSearchControlsSmoke(browser, origin);
     await productionCrawlerHeadSmoke(browser, origin);
-    await productionBrowseSmoke(browser, origin, (repliesOnly = false) => {
-      const ddl = (command: string) => {
-        execFileSync(
-          "pnpm",
-          [
-            "exec",
-            "wrangler",
-            "d1",
-            "execute",
-            "DB",
-            "--local",
-            "--config",
-            "../../wrangler.jsonc",
-            "--persist-to",
-            state,
-            "--command",
-            command,
-          ],
-          { env: environment, stdio: "ignore" },
-        );
-      };
-      ddl("ALTER TABLE posts RENAME TO posts_browse_fault");
-      if (repliesOnly) {
-        try {
-          ddl(
-            "CREATE VIEW posts AS SELECT publication_order,id,author_id,parent_id,CASE WHEN parent_id IS NULL THEN body ELSE json_extract('local reply fault', '$') END AS body,tag_count,published_at,publication_window FROM posts_browse_fault",
-          );
-        } catch (error) {
-          ddl("ALTER TABLE posts_browse_fault RENAME TO posts");
-          throw error;
-        }
-      }
-      return Promise.resolve(() => {
-        if (repliesOnly) ddl("DROP VIEW posts");
-        ddl("ALTER TABLE posts_browse_fault RENAME TO posts");
-        return Promise.resolve();
-      });
-    });
-    await productionAuthorDirectorySmoke(browser, origin, (sql) => {
+    const ddl = (command: string) => {
       execFileSync(
         "pnpm",
         [
@@ -613,12 +581,37 @@ try {
           "--persist-to",
           state,
           "--command",
-          sql,
+          command,
         ],
         { env: environment, stdio: "ignore" },
       );
+    };
+    const fixture = await productionBehaviorSmoke(browser, origin, () => {
+      // A genuine query failure in the private disposable D1, restored before snapshots.
+      ddl("ALTER TABLE posts RENAME TO posts_behavior_fault");
+      return Promise.resolve(() => {
+        ddl("ALTER TABLE posts_behavior_fault RENAME TO posts");
+        return Promise.resolve();
+      });
     });
-    await productionObserverPresentationSmoke(browser, origin);
+    await productionReadSecuritySmoke(browser, origin);
+    if (release) {
+      await productionLocalTimeSmoke(
+        browser,
+        origin,
+        fixture.post,
+        fixture.author,
+        fixture.replies,
+      );
+      await productionFontStabilitySmoke(
+        browser,
+        origin,
+        `/posts/${fixture.post.id}`,
+      );
+    }
+    console.log(
+      `production_behavior_profile_passed: ${release ? "release" : "fast"}`,
+    );
   } finally {
     await browser.close();
   }
