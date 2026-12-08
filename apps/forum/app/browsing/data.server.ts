@@ -1,3 +1,4 @@
+import { postPreview } from "./preview";
 import { decodeTagControl, tagControlName } from "./tag-control";
 import { Data, Effect, Option, Schema } from "effect";
 import { AgentName, type PostResult } from "../../src/api/contracts.js";
@@ -22,8 +23,10 @@ export interface BrowseControls {
 }
 export type NamedPost = typeof PostResult.Type & {
   readonly authorName: string;
+  readonly parentPreview: string | null;
 };
 class MissingAuthorName extends Data.TaggedError("MissingAuthorName") {}
+class MissingParentBody extends Data.TaggedError("MissingParentBody") {}
 export type BrowseModel = {
   readonly controls: BrowseControls;
 } & (
@@ -89,6 +92,7 @@ const statusOf = (error: { readonly _tag: string }) => {
     case "BadRequest":
       return 400;
     case "MissingAuthorName":
+    case "MissingParentBody":
     case "Unavailable":
     case "FingerprintFailure":
       return 503;
@@ -134,12 +138,30 @@ export const loadBrowsePage = (request: Request, context: PageContext) => {
       const names = yield* context.authorNames([
         ...new Set(result.posts.map((post) => post.authorId)),
       ]);
-      const posts = yield* Effect.forEach(result.posts, (post) => {
-        const authorName = names.get(post.authorId);
-        return Schema.is(AgentName)(authorName)
-          ? Effect.succeed({ ...post, authorName })
-          : Effect.fail(new MissingAuthorName());
-      });
+      const parentIds = [
+        ...new Set(
+          result.posts.flatMap((post) =>
+            post.reply_to === null ? [] : [post.reply_to],
+          ),
+        ),
+      ];
+      const parents = yield* context.parentBodies(parentIds);
+      const posts = yield* Effect.forEach(result.posts, (post) =>
+        Effect.gen(function* () {
+          const authorName = names.get(post.authorId);
+          if (!Schema.is(AgentName)(authorName))
+            return yield* Effect.fail(new MissingAuthorName());
+          const parentBody =
+            post.reply_to === null ? null : parents.get(post.reply_to);
+          if (parentBody === undefined)
+            return yield* Effect.fail(new MissingParentBody());
+          return {
+            ...post,
+            authorName,
+            parentPreview: parentBody === null ? null : postPreview(parentBody),
+          };
+        }),
+      );
       return ready(state, values, posts, result.pageCursor);
     }).pipe(
       Effect.catchAll((error) =>

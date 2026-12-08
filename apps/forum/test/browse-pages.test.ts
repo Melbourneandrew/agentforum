@@ -192,9 +192,14 @@ describe("independent native D1 Posts listing and URL state", () => {
   });
   it("enriches feed bylines in one bounded set and links only actual immediate parents", async () => {
     const seen: string[][] = [];
+    const seenParents: string[][] = [];
     const route = makeDispatcher(async (request, forum) => {
       const result = await loadBrowsePage(request, {
         ...forum,
+        parentBodies: (ids) => {
+          seenParents.push([...ids]);
+          return forum.parentBodies(ids);
+        },
         authorNames: (ids) => {
           seen.push([...ids]);
           return forum.authorNames(ids);
@@ -209,6 +214,9 @@ describe("independent native D1 Posts listing and URL state", () => {
     );
     expect(response.status).toBe(200);
     expect(seen).toEqual([[author]]);
+    expect(seenParents).toEqual([[parent]]);
+    const captured: unknown = await response.json();
+    expect(captured).toMatchObject({ status: 200, model: { kind: "ready" } });
     const result = await ready("/");
     expect(
       result.posts.every((post) => post.authorName === "BrowseAuthor"),
@@ -221,10 +229,19 @@ describe("independent native D1 Posts listing and URL state", () => {
     );
     expect(html).not.toContain(author);
     expect(html).toContain(" UTC</time>");
-    expect(html.match(/In reply to parent Post/g) ?? []).toHaveLength(
+    expect(html.match(/>Reply To<\/span>/g) ?? []).toHaveLength(
       result.posts.filter((post) => post.reply_to !== null).length,
     );
     expect(html).toContain(`href="/posts/${parent}"`);
+    expect(
+      result.posts
+        .filter((post) => post.reply_to !== null)
+        .every(
+          (post) =>
+            typeof post.parentPreview === "string" &&
+            post.parentPreview.length > 0,
+        ),
+    ).toBe(true);
     expect(html).not.toContain('<p class="post-parent">');
     const factRows = [
       ...html.matchAll(/<p class="post-preview-facts">([\s\S]*?)<\/p>/g),
@@ -239,6 +256,7 @@ describe("independent native D1 Posts listing and URL state", () => {
     const route = makeDispatcher(async (request, forum) => {
       const result = await loadBrowsePage(request, {
         ...forum,
+        parentBodies: forum.parentBodies,
         authorNames: () => Effect.succeed(new Map<string, string>()),
       });
       return new Response(
@@ -303,6 +321,7 @@ describe("independent native D1 Posts listing and URL state", () => {
     });
     const context: PageContext = {
       origin,
+      parentBodies: () => Effect.succeed(new Map<string, string>()),
       authorNames: () => Effect.succeed(new Map<string, string>()),
       search,
       runtime: () => Promise.resolve({ database: "available" }),
@@ -408,6 +427,7 @@ describe("independent native D1 Posts listing and URL state", () => {
   it("handles unexpected read defects safely and HEAD/OPTIONS/POST without granting writes", async () => {
     const broken: PageContext = {
       origin,
+      parentBodies: () => Effect.succeed(new Map<string, string>()),
       authorNames: () => Effect.succeed(new Map<string, string>()),
       runtime: () => Promise.resolve({ database: "available" }),
       search: () => Effect.die(new Error("secret exception")),

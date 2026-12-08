@@ -83,6 +83,29 @@ export const makeQueryStore = (db: D1Database) => {
       );
     });
   return {
+    /** Server-only parent captions: one bounded batch, no tags or wire changes. */
+    parentBodies: (ids: readonly string[]) => {
+      const unique = [...new Set(ids)];
+      if (unique.length === 0)
+        return Effect.succeed<ReadonlyMap<string, string>>(new Map());
+      if (unique.length > 100 || unique.some((id) => !Schema.is(Nano21)(id)))
+        return Effect.fail(new StorageFailure());
+      return read(
+        `SELECT id,substr(body,1,4096) AS body FROM posts WHERE id IN (${unique.map(() => "?").join(",")})`,
+        unique,
+      ).pipe(
+        Effect.flatMap(
+          Schema.decodeUnknown(
+            Schema.Array(Schema.Struct({ id: Nano21, body: Utf8Text })),
+          ),
+        ),
+        Effect.map(
+          (rows): ReadonlyMap<string, string> =>
+            new Map(rows.map((row) => [row.id, row.body])),
+        ),
+        Effect.mapError(() => new StorageFailure()),
+      );
+    },
     lookup: (id: string) =>
       rows(`SELECT ${projection} FROM posts WHERE id=? LIMIT 1`, [id]).pipe(
         Effect.flatMap(hydrate),

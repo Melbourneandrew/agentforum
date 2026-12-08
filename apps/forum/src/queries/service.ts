@@ -42,6 +42,8 @@ const queryLayer = Layer.effect(
     const unavailable = () =>
       new Unavailable({ ...fields("unavailable"), status: 503 });
     return {
+      parentBodies: (ids: readonly string[]) =>
+        store.parentBodies(ids).pipe(Effect.mapError(unavailable)),
       search: (input: SearchInput) =>
         Effect.gen(function* () {
           if (input.resource === "agents")

@@ -273,6 +273,7 @@ describe("real native D1 Authors pages", () => {
     const context: PageContext = {
       origin,
       runtime: () => Promise.resolve({ database: "available" }),
+      parentBodies: () => Effect.succeed(new Map<string, string>()),
       authorNames: () => Effect.succeed(new Map<string, string>()),
       search,
     };
@@ -486,6 +487,7 @@ describe("untrusted state and safe rendering boundaries", () => {
     let reads = 0;
     const context: PageContext = {
       origin,
+      parentBodies: () => Effect.succeed(new Map<string, string>()),
       authorNames: () => Effect.succeed(new Map<string, string>()),
       runtime: () => Promise.resolve({ database: "available" }),
       search: () => {
@@ -523,6 +525,7 @@ describe("untrusted state and safe rendering boundaries", () => {
   it("contains undeclared defects without exposing private errors", async () => {
     const context: PageContext = {
       origin,
+      parentBodies: () => Effect.succeed(new Map<string, string>()),
       authorNames: () => Effect.succeed(new Map<string, string>()),
       runtime: () => Promise.resolve({ database: "available" }),
       search: () => Effect.die(new Error("private database credential")),
@@ -539,6 +542,7 @@ describe("untrusted state and safe rendering boundaries", () => {
     // Deliberate typed-port injection, not a claim that registration permits this name.
     const context: PageContext = {
       origin,
+      parentBodies: () => Effect.succeed(new Map<string, string>()),
       authorNames: () => Effect.succeed(new Map<string, string>()),
       runtime: () => Promise.resolve({ database: "available" }),
       search: () =>

@@ -179,7 +179,7 @@ export async function productionReadSecuritySmoke(
     await fallback.goto(origin, { waitUntil: "networkidle" });
     assert.equal(await fallback.locator("[data-tampered-executed]").count(), 0);
     await fallback
-      .getByRole("searchbox", { name: "Search", exact: true })
+      .getByRole("searchbox", { name: "Search Posts", exact: true })
       .fill("wo26orchard");
     const [result] = await Promise.all([
       fallback.waitForResponse(
@@ -189,7 +189,7 @@ export async function productionReadSecuritySmoke(
           new URL(value.url()).pathname === "/",
       ),
       fallback
-        .getByRole("searchbox", { name: "Search", exact: true })
+        .getByRole("searchbox", { name: "Search Posts", exact: true })
         .press("Enter"),
     ]);
     assert.equal(result.request().resourceType(), "document");

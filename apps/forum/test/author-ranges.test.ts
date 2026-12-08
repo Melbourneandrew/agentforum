@@ -286,6 +286,7 @@ describe("native Authors latest-activity UTC range controls", () => {
     const context: PageContext = {
       origin,
       runtime: () => Promise.resolve({ database: "available" }),
+      parentBodies: () => Effect.succeed(new Map<string, string>()),
       authorNames: () => Effect.succeed(new Map<string, string>()),
       search,
     };
@@ -346,6 +347,7 @@ describe("native Authors latest-activity UTC range controls", () => {
     const context: PageContext = {
       origin,
       runtime: () => Promise.resolve({ database: "available" }),
+      parentBodies: () => Effect.succeed(new Map<string, string>()),
       authorNames: () => Effect.succeed(new Map<string, string>()),
       search,
     };

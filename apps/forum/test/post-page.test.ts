@@ -165,6 +165,7 @@ describe("real D1 Post pages through request-local typed queries", () => {
     const route = makeDispatcher(async (request, forum) => {
       const result = await loadPostPage(request, parentId, {
         ...forum,
+        parentBodies: () => Effect.succeed(new Map<string, string>()),
         authorNames: () => Effect.succeed(new Map<string, string>()),
       });
       return new Response(render(result.model), { status: result.status });
@@ -334,6 +335,7 @@ describe("untrusted state and safe failure classification", () => {
     let reads = 0;
     const context: PageContext = {
       origin,
+      parentBodies: () => Effect.succeed(new Map<string, string>()),
       authorNames: () => Effect.succeed(new Map<string, string>()),
       runtime: () => Promise.resolve({ database: "available" }),
       search: () => {
@@ -393,6 +395,7 @@ describe("untrusted state and safe failure classification", () => {
     const good = await Effect.runPromise(observed.search(input));
     const context: PageContext = {
       origin,
+      parentBodies: () => Effect.succeed(new Map<string, string>()),
       authorNames: observed.authorNames,
       runtime: observed.runtime,
       search: (selection) =>
@@ -439,6 +442,7 @@ describe("untrusted state and safe failure classification", () => {
   it("contains undeclared defects without exposing errors in HTML", async () => {
     const context: PageContext = {
       origin,
+      parentBodies: () => Effect.succeed(new Map<string, string>()),
       authorNames: () => Effect.succeed(new Map<string, string>()),
       runtime: () => Promise.resolve({ database: "available" }),
       search: () => Effect.die(new Error("private database credential")),
