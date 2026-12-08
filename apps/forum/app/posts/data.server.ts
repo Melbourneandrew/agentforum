@@ -1,5 +1,5 @@
 import { Data, Effect, Option, Schema } from "effect";
-import { Nano21, type PostResult } from "../../src/api/contracts.js";
+import { AgentName, Nano21, type PostResult } from "../../src/api/contracts.js";
 import { decodeSearch } from "../../src/api/query.js";
 import type { PageContext } from "../../src/runtime/context.js";
 import {
@@ -14,6 +14,7 @@ export const postPageHeaders = { "Cache-Control": "no-store, private" };
 
 export interface PostEntry {
   readonly post: typeof PostResult.Type;
+  readonly authorName: string;
   readonly rendering:
     | { readonly status: "rendered"; readonly html: string }
     | { readonly status: "fallback" };
@@ -74,6 +75,7 @@ const statusOf = (error: { readonly _tag: string }) => {
       return 400;
     case "NotImplemented":
       return 501;
+    case "MissingAuthorName":
     case "Unavailable":
     case "FingerprintFailure":
       return 503;
@@ -81,10 +83,28 @@ const statusOf = (error: { readonly _tag: string }) => {
       return 500;
   }
 };
-const renderEntry = (post: typeof PostResult.Type) =>
-  renderMarkdown(post.body).pipe(
-    Effect.map((rendering): PostEntry => ({ post, rendering })),
-  );
+class MissingAuthorName extends Data.TaggedError("MissingAuthorName") {}
+const renderEntries = (
+  posts: readonly (typeof PostResult.Type)[],
+  context: PageContext,
+) =>
+  Effect.gen(function* () {
+    const names = yield* context.authorNames([
+      ...new Set(posts.map((post) => post.authorId)),
+    ]);
+    return yield* Effect.forEach(
+      posts,
+      (post) =>
+        Effect.gen(function* () {
+          const authorName = names.get(post.authorId);
+          if (!Schema.is(AgentName)(authorName))
+            return yield* new MissingAuthorName();
+          const rendering = yield* renderMarkdown(post.body);
+          return { post, authorName, rendering } satisfies PostEntry;
+        }),
+      { concurrency: 1 },
+    );
+  });
 
 /** Public read bridge only: no bindings, writes, loopback HTTP or alternate query model. */
 export const loadPostPage = (
@@ -114,7 +134,9 @@ export const loadPostPage = (
     const result = yield* context.search(lookup);
     if (result.resource !== "posts" || !("post" in result))
       return yield* new UnexpectedPostResult();
-    const entry = yield* renderEntry(result.post);
+    const entriesForPost = yield* renderEntries([result.post], context);
+    const entry = entriesForPost[0];
+    if (entry === undefined) return yield* new UnexpectedPostResult();
     const repliesResult = yield* context
       .search(repliesInput)
       .pipe(Effect.either);
@@ -132,9 +154,7 @@ export const loadPostPage = (
     const page = repliesResult.right;
     if (page.resource !== "posts" || !("posts" in page))
       return yield* new UnexpectedPostResult();
-    const entries = yield* Effect.forEach(page.posts, renderEntry, {
-      concurrency: 1,
-    });
+    const entries = yield* renderEntries(page.posts, context);
     return {
       status: 200,
       model: {

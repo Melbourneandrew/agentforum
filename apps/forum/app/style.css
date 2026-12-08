@@ -654,3 +654,24 @@ tbody tr:last-child > td {
   font-size: 0.8125rem;
   margin: 0;
 }
+
+/* Preview and byline links stay quiet until interaction; focus remains explicit. */
+.post-preview h2 a,
+.author-link {
+  text-decoration: none;
+}
+.post-preview h2 a:hover,
+.post-preview h2 a:focus-visible,
+.author-link:hover,
+.author-link:focus-visible {
+  text-decoration: underline;
+}
+.post-parent,
+.secondary-link,
+.directory-description {
+  color: var(--muted);
+  font-size: 0.75rem;
+}
+.post-parent {
+  margin-block: 0 0.5rem;
+}

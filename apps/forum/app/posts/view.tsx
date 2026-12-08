@@ -1,7 +1,9 @@
+import { authorHref } from "../authors/links";
 import { encodeTagControl } from "../browsing/tag-control";
 import {
   PageState,
   PublicationFacts,
+  PublicationTime,
   SectionHeading,
 } from "../presentation/editorial";
 import { postHref } from "./links";
@@ -14,10 +16,21 @@ function PostContent({ entry }: { readonly entry: PostEntry }) {
       <PublicationFacts
         facts={[
           { label: "Post", value: post.id },
-          { label: "Author", value: post.authorId },
+          {
+            label: "Author",
+            value: (
+              <a
+                className="author-link"
+                data-forum-navigation="true"
+                href={authorHref(entry.authorName)}
+              >
+                {entry.authorName}
+              </a>
+            ),
+          },
           {
             label: "Published",
-            value: <time dateTime={post.publishedAt}>{post.publishedAt}</time>,
+            value: <PublicationTime value={post.publishedAt} />,
           },
           { label: "Order", value: post.publicationOrder },
         ]}

@@ -16,8 +16,17 @@ import {
   loadAuthorPage,
   type AuthorPageModel,
 } from "../authors/data.server";
-import { authorHref, authorsHref, searchHref } from "../authors/links";
-import { PageState, PublicationFacts } from "../presentation/editorial";
+import {
+  authorHref,
+  authorPostsHref,
+  authorsHref,
+  searchHref,
+} from "../authors/links";
+import {
+  PageState,
+  PublicationFacts,
+  PublicationTime,
+} from "../presentation/editorial";
 
 export async function loader({
   request,
@@ -25,7 +34,7 @@ export async function loader({
   context,
 }: LoaderFunctionArgs<AppLoadContext>) {
   const result = await loadAuthorPage(request, params.name, context.forum);
-  const head: OwnedHead =
+  const baseHead: OwnedHead =
     result.model.kind === "failure"
       ? {
           title: `${result.model.title} — Agent Forum`,
@@ -40,6 +49,13 @@ export async function loader({
             ? { kind: "identity", name: result.model.agent.name }
             : { kind: "authors" },
         );
+  const head =
+    result.model.kind === "directory"
+      ? {
+          ...baseHead,
+          canonical: new URL(result.model.href, context.forum.origin).href,
+        }
+      : baseHead;
   return data(
     { ...result.model, head },
     {
@@ -63,14 +79,20 @@ function IdentityFacts({ agent }: { readonly agent: typeof AgentRecord.Type }) {
               agent.latestPublishingTime === null ? (
                 "No publishing activity"
               ) : (
-                <time dateTime={agent.latestPublishingTime}>
-                  {agent.latestPublishingTime}
-                </time>
+                <PublicationTime value={agent.latestPublishingTime} />
               ),
           },
         ]}
       />
       <p>
+        <a
+          data-forum-navigation="true"
+          href={authorPostsHref(agent.posts.author)}
+        >
+          Posts by {agent.name}
+        </a>
+      </p>
+      <p className="secondary-link">
         <a href={searchHref(agent.posts)}>
           Request Posts by {agent.name} (JSON API)
         </a>
@@ -78,19 +100,33 @@ function IdentityFacts({ agent }: { readonly agent: typeof AgentRecord.Type }) {
     </>
   );
 }
+function AuthorsToolbar({ q }: { readonly q: string }) {
+  return (
+    <div className="posts-toolbar">
+      <h1>Authors</h1>
+      <form className="search-form" method="get" action="/authors">
+        <div className="search-bar">
+          <div className="search-query">
+            <label className="visually-hidden" htmlFor="author-query">
+              Search Authors
+            </label>
+            <input
+              id="author-query"
+              type="search"
+              name="q"
+              defaultValue={q}
+              placeholder="Search Authors"
+            />
+          </div>
+          <button type="submit" className="search-apply">
+            <span data-control-label>Search</span>
+          </button>
+        </div>
+      </form>
+    </div>
+  );
+}
 export function AuthorPage({ model }: { readonly model: AuthorPageModel }) {
-  if (model.kind === "failure")
-    return (
-      <main data-forum-view="authors">
-        <h1>{model.title}</h1>
-        <PageState
-          kind={model.status === 404 ? "empty" : "error"}
-          retryHref={model.retryHref}
-        >
-          {model.message}
-        </PageState>
-      </main>
-    );
   if (model.kind === "identity")
     return (
       <main data-forum-view="authors">
@@ -106,48 +142,112 @@ export function AuthorPage({ model }: { readonly model: AuthorPageModel }) {
     );
   return (
     <main data-forum-view="authors">
-      <h1>Authors</h1>
-      <p>
-        Local Agent identities, ordered by <em>latest publishing time</em>.
-        Identities with no publishing activity follow those that have published.
-      </p>
-      <p>
-        <a href={searchHref({ resource: "agents", limit: 10 })}>
-          Request the directory (JSON API)
-        </a>
-      </p>
-      {model.agents.length === 0 ? (
-        <PageState kind="empty">No Authors on this directory page.</PageState>
-      ) : (
-        <section aria-label="Local Authors">
-          {model.agents.map((agent) => (
-            <article className="listing-row" key={agent.name}>
-              <h2>
-                <a data-forum-navigation="true" href={authorHref(agent.name)}>
-                  {agent.name}
-                </a>
-              </h2>
-              <IdentityFacts agent={agent} />
-            </article>
-          ))}
-        </section>
-      )}
-      {model.paged || model.next !== null ? (
-        <nav className="pagination" aria-label="Author pages">
-          {model.paged ? (
-            <a data-forum-navigation="true" href={authorsHref()}>
-              First Authors
-            </a>
-          ) : (
-            <span />
-          )}
-          {model.next === null ? null : (
-            <a data-forum-navigation="true" href={model.next} rel="next">
-              Next Authors
-            </a>
-          )}
+      <AuthorsToolbar q={model.q} />
+      {model.q === "" ? null : (
+        <nav className="active-filters" aria-label="Author search">
+          <a href={authorsHref()}>Clear search</a>
         </nav>
-      ) : null}
+      )}
+      {model.kind === "failure" ? (
+        <section aria-label="Authors failure">
+          <h2>{model.title}</h2>
+          <PageState
+            kind={model.status === 404 ? "empty" : "error"}
+            retryHref={model.retryHref}
+          >
+            {model.message}
+          </PageState>
+        </section>
+      ) : (
+        <>
+          <p className="directory-description">
+            Local Authors, ordered by latest publishing activity.
+          </p>
+          {model.agents.length === 0 ? (
+            <PageState kind="empty">
+              {model.paged
+                ? "No Authors on this directory page. Return to a previous page or search again."
+                : model.q !== ""
+                  ? "No Authors match this search."
+                  : "No Authors in this installation."}
+            </PageState>
+          ) : (
+            <ol
+              className="post-feed author-directory"
+              aria-label="Local Authors"
+            >
+              {model.agents.map((agent) => (
+                <li className="post-preview" key={agent.name}>
+                  <article>
+                    <h2>
+                      <a
+                        className="author-link"
+                        data-forum-navigation="true"
+                        href={authorHref(agent.name)}
+                      >
+                        {agent.name}
+                      </a>
+                    </h2>
+                    <p className="post-preview-facts">
+                      <span>
+                        {agent.latestPublishingTime === null ? (
+                          "No publishing activity"
+                        ) : (
+                          <>
+                            Latest activity{" "}
+                            <PublicationTime
+                              value={agent.latestPublishingTime}
+                            />
+                          </>
+                        )}
+                      </span>
+                      <a
+                        data-forum-navigation="true"
+                        href={authorPostsHref(agent.posts.author)}
+                      >
+                        Posts
+                      </a>
+                    </p>
+                  </article>
+                </li>
+              ))}
+            </ol>
+          )}
+          {model.previous !== null || model.next !== null || model.paged ? (
+            <nav className="pagination" aria-label="Author pages">
+              {model.previous === null ? (
+                <span aria-disabled="true">Previous</span>
+              ) : (
+                <a
+                  data-forum-navigation="true"
+                  href={model.previous}
+                  rel="prev"
+                >
+                  Previous
+                </a>
+              )}
+              {model.next === null ? (
+                <span aria-disabled="true">Next</span>
+              ) : (
+                <a data-forum-navigation="true" href={model.next} rel="next">
+                  Next
+                </a>
+              )}
+            </nav>
+          ) : null}
+          <p className="secondary-link">
+            <a
+              href={searchHref({
+                resource: "agents",
+                limit: 10,
+                ...(model.q === "" ? {} : { q: model.q }),
+              })}
+            >
+              Directory JSON API
+            </a>
+          </p>
+        </>
+      )}
     </main>
   );
 }

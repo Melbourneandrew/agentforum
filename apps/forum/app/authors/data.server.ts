@@ -3,8 +3,16 @@ import { AgentName, type AgentRecord } from "../../src/api/contracts.js";
 import { decodeSearch } from "../../src/api/query.js";
 import type { PageContext } from "../../src/runtime/context.js";
 import { authorHref, authorsHref } from "./links";
+import {
+  authorPageSize,
+  authorStateHref,
+  decodeAuthorState,
+  InvalidAuthorPage,
+  nextAuthorsHref,
+  previousAuthorsHref,
+} from "./state";
+export { authorPageSize } from "./state";
 
-export const authorPageSize = 10;
 export const authorPageHeaders = { "Cache-Control": "no-store, private" };
 export interface AuthorFailure {
   readonly kind: "failure";
@@ -12,6 +20,7 @@ export interface AuthorFailure {
   readonly title: string;
   readonly retryHref: string;
   readonly message: string;
+  readonly q: string;
 }
 export type AuthorPageModel =
   | AuthorFailure
@@ -21,12 +30,14 @@ export type AuthorPageModel =
       readonly agents: readonly (typeof AgentRecord.Type)[];
       readonly next: string | null;
       readonly paged: boolean;
+      readonly previous: string | null;
+      readonly q: string;
+      readonly href: string;
     };
 export interface AuthorPageResponse {
   readonly status: number;
   readonly model: AuthorPageModel;
 }
-class InvalidAuthorPage extends Data.TaggedError("InvalidAuthorPage") {}
 class UnexpectedAuthorResult extends Data.TaggedError(
   "UnexpectedAuthorResult",
 ) {}
@@ -47,12 +58,17 @@ const statusOf = (error: { readonly _tag: string }) => {
       return 500;
   }
 };
-const failure = (status: number, retryHref: string): AuthorPageResponse => ({
+const failure = (
+  status: number,
+  retryHref: string,
+  q: string,
+): AuthorPageResponse => ({
   status,
   model: {
     kind: "failure",
     status,
     retryHref,
+    q,
     title:
       status === 404
         ? "Author not found"
@@ -75,66 +91,60 @@ export const loadAuthorPage = (
   context: PageContext,
 ): Promise<AuthorPageResponse> => {
   const identity = Option.fromNullable(name);
-  const reset = Schema.is(AgentName)(name) ? authorHref(name) : authorsHref();
+  const url = new URL(request.url);
+  const rawQuery = url.searchParams.get("q") ?? "";
+  const q = rawQuery.trim() === "" ? "" : rawQuery.slice(0, 2048);
+  const reset = Schema.is(AgentName)(name)
+    ? authorHref(name)
+    : authorsHref(Option.none(), q);
   const program = Effect.gen(function* () {
-    const params = new URL(request.url).searchParams;
-    if (
-      [...params.keys()].some((key) => key !== "pageCursor") ||
-      params.getAll("pageCursor").length > 1 ||
-      (Option.isSome(identity) && [...params.keys()].length > 0)
-    )
-      return yield* new InvalidAuthorPage();
-    const cursor = Option.fromNullable(params.get("pageCursor"));
-    const input = yield* decodeSearch({
-      resource: "agents",
-      limit: authorPageSize,
-      ...(Option.isSome(identity) ? { name: identity.value } : {}),
-      ...(Option.isSome(cursor) ? { pageCursor: cursor.value } : {}),
-    });
-    if (input.resource !== "agents") return yield* new UnexpectedAuthorResult();
-    const retry = Option.isSome(input.name)
-      ? authorHref(input.name.value)
-      : authorsHref(input.pageCursor);
-    return yield* context.search(input).pipe(
-      Effect.flatMap(
-        (result): Effect.Effect<AuthorPageResponse, UnexpectedAuthorResult> => {
-          if (result.resource !== "agents")
-            return Effect.fail(new UnexpectedAuthorResult());
-          if (Option.isSome(input.name)) {
-            if (!("agent" in result))
-              return Effect.fail(new UnexpectedAuthorResult());
-            return Effect.succeed({
-              status: 200,
-              model: { kind: "identity", agent: result.agent },
-            });
-          }
-          if (!("agents" in result))
-            return Effect.fail(new UnexpectedAuthorResult());
-          return Effect.succeed({
-            status: 200,
-            model: {
-              kind: "directory",
-              agents: result.agents,
-              paged: Option.isSome(input.pageCursor),
-              next:
-                result.pageCursor === null
-                  ? null
-                  : authorsHref(Option.some(result.pageCursor)),
-            },
-          });
+    if (Option.isSome(identity)) {
+      if (url.search !== "") return yield* new InvalidAuthorPage();
+      const input = yield* decodeSearch({
+        resource: "agents",
+        name: identity.value,
+      });
+      const result = yield* context.search(input);
+      if (result.resource !== "agents" || !("agent" in result))
+        return yield* new UnexpectedAuthorResult();
+      return {
+        status: 200,
+        model: { kind: "identity", agent: result.agent },
+      } satisfies AuthorPageResponse;
+    }
+    const { selection, state } = yield* decodeAuthorState(url);
+    const retry = authorStateHref(state);
+    return yield* Effect.gen(function* () {
+      const result = yield* context.search(selection);
+      if (result.resource !== "agents" || !("agents" in result))
+        return yield* new UnexpectedAuthorResult();
+      return {
+        status: 200,
+        model: {
+          kind: "directory",
+          agents: result.agents,
+          q: state.q,
+          href: retry,
+          paged: Option.isSome(state.cursor),
+          previous: previousAuthorsHref(state),
+          next:
+            result.pageCursor === null
+              ? null
+              : nextAuthorsHref(state, result.pageCursor),
         },
-      ),
+      } satisfies AuthorPageResponse;
+    }).pipe(
       Effect.catchAll((error) =>
-        Effect.succeed(failure(statusOf(error), retry)),
+        Effect.succeed(failure(statusOf(error), retry, q)),
       ),
     );
   });
   return Effect.runPromise(
     program.pipe(
       Effect.catchAll((error) =>
-        Effect.succeed(failure(statusOf(error), reset)),
+        Effect.succeed(failure(statusOf(error), reset, q)),
       ),
-      Effect.catchAllCause(() => Effect.succeed(failure(500, reset))),
+      Effect.catchAllCause(() => Effect.succeed(failure(500, reset, q))),
     ),
     { signal: request.signal },
   );
