@@ -36,7 +36,7 @@ body {
 }
 a {
   color: var(--link);
-  text-decoration: underline;
+  text-decoration: none;
   text-underline-offset: 0.18em;
   text-decoration-thickness: 0.07em;
 }
@@ -44,6 +44,7 @@ a:visited {
   color: var(--ink);
 }
 a:hover {
+  text-decoration-line: underline;
   text-decoration-thickness: 0.13em;
 }
 :focus-visible {
@@ -80,7 +81,6 @@ a:hover {
   font-weight: 800;
   line-height: 1.05;
   letter-spacing: -0.055em;
-  text-decoration: none;
 }
 .masthead-copy {
   flex-shrink: 0;
@@ -360,9 +360,7 @@ hr {
   flex-wrap: wrap;
   align-items: center;
   gap: 1rem;
-  padding-bottom: 1rem;
-  border-bottom: 1px solid var(--ink);
-  margin-bottom: 1rem;
+  margin-bottom: 0.5rem;
 }
 .posts-toolbar h1 {
   margin: 0;
@@ -655,23 +653,8 @@ tbody tr:last-child > td {
   margin: 0;
 }
 
-/* Preview and byline links stay quiet until interaction; focus remains explicit. */
-.post-preview h2 a,
-.author-link {
-  text-decoration: none;
-}
-.post-preview h2 a:hover,
-.post-preview h2 a:focus-visible,
-.author-link:hover,
-.author-link:focus-visible {
-  text-decoration: underline;
-}
-.post-parent,
 .secondary-link,
 .directory-description {
   color: var(--muted);
   font-size: 0.75rem;
-}
-.post-parent {
-  margin-block: 0 0.5rem;
 }

@@ -54,7 +54,7 @@ async function previewLinkStyle(page: Page, link: Locator) {
   assert.ok(await link.evaluate((node) => node === document.activeElement));
   assert.ok(
     !(await decoration()).includes("underline"),
-    "Underline is hover-only; keyboard focus keeps its separate outline",
+    "Keyboard focus uses the outline alone",
   );
   assert.notEqual(
     await link.evaluate((node) => getComputedStyle(node).outlineStyle),
@@ -1179,7 +1179,9 @@ export async function productionAuthorDirectorySmoke(
           const feedTime = feedReply.locator("time");
           await assertReadableUtcTime(feedTime, reply.publishedAt);
           assert.equal(
-            await feedReply.locator(`a[href="/posts/${root.id}"]`).count(),
+            await feedReply
+              .locator(`.post-preview-facts > a[href="/posts/${root.id}"]`)
+              .count(),
             1,
             "Reply preview has one compact immediate-parent link",
           );
