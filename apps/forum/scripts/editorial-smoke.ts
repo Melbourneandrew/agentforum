@@ -35,7 +35,10 @@ try {
     "default-src 'none'; style-src 'self'; img-src 'self'; script-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; font-src 'self'";
   assert.equal(
     policy,
-    expectedPolicy,
+    expectedPolicy.replace(
+      "style-src 'self';",
+      "style-src 'self'; style-src-elem 'self' 'unsafe-inline';",
+    ),
     "SSR CSP must retain all restrictions plus only self-hosted fonts",
   );
   let actualFontLoaded = false;

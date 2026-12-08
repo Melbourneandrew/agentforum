@@ -41,6 +41,11 @@ const secure = (
   dynamic = false,
 ) => {
   const result = new Response(head ? null : response.body, response);
+  // HTML may host in-app-browser shadow styles; attributes retain style-src fallback.
+  const html = /^text\/html(?:\s*;|$)/i.test(
+    response.headers.get("Content-Type") ?? "",
+  );
+  const styleElements = html ? "; style-src-elem 'self' 'unsafe-inline'" : "";
   result.headers.set("X-Content-Type-Options", "nosniff");
   result.headers.set("Referrer-Policy", "no-referrer");
   if (api)
@@ -54,8 +59,8 @@ const secure = (
         /^text\/html(?:\s*;|$)/i.test(
           response.headers.get("Content-Type") ?? "",
         )
-        ? `default-src 'none'; style-src 'self'; img-src 'self'; script-src '${readClient.integrity}'; script-src-attr 'none'; connect-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; font-src 'self'`
-        : `default-src 'none'; style-src 'self'; img-src 'self'; script-src 'none'; base-uri 'none'; form-action '${dynamic && /^text\/html(?:\s*;|$)/i.test(response.headers.get("Content-Type") ?? "") ? "self" : "none"}'; frame-ancestors 'none'; font-src 'self'`,
+        ? `default-src 'none'; style-src 'self'${styleElements}; img-src 'self'; script-src '${readClient.integrity}'; script-src-attr 'none'; connect-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; font-src 'self'`
+        : `default-src 'none'; style-src 'self'${styleElements}; img-src 'self'; script-src 'none'; base-uri 'none'; form-action '${dynamic && /^text\/html(?:\s*;|$)/i.test(response.headers.get("Content-Type") ?? "") ? "self" : "none"}'; frame-ancestors 'none'; font-src 'self'`,
     );
   return result;
 };

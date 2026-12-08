@@ -28,10 +28,13 @@ describe("approved bounded HTML capability", () => {
     expect(csp).toContain(`script-src '${readClient.integrity}'`);
     expect(csp).toContain("script-src-attr 'none'");
     expect(csp).toContain("connect-src 'self'");
+    expect(
+      csp.split("; ").filter((item) => item.includes("unsafe-inline")),
+    ).toEqual(["style-src-elem 'self' 'unsafe-inline'"]);
+    expect(csp).toContain("style-src 'self';");
+    expect(csp).not.toContain("style-src-attr");
     expect(csp).toContain("form-action 'self'");
-    expect(csp).not.toMatch(
-      /unsafe-inline|unsafe-eval|strict-dynamic|script-src 'self'/,
-    );
+    expect(csp).not.toMatch(/unsafe-eval|strict-dynamic|script-src 'self'/);
   });
   it("keeps errors and nonHTML restrictive with their full status/body", async () => {
     for (const status of [400, 404, 500, 503]) {
@@ -49,6 +52,9 @@ describe("approved bounded HTML capability", () => {
         execution,
       );
       expect(response.status).toBe(status);
+      expect(response.headers.get("Content-Security-Policy")).toContain(
+        "style-src-elem 'self' 'unsafe-inline'",
+      );
       expect(await response.text()).toBe("Safe full failure");
       expect(response.headers.get("Content-Security-Policy")).toContain(
         "script-src 'none'",
@@ -75,6 +81,53 @@ describe("approved bounded HTML capability", () => {
         )
       ).headers.get("Content-Security-Policy"),
     ).toContain("script-src 'none'");
+  });
+  it("limits inline stylesheet elements to HTML, including HEAD and Docs", async () => {
+    for (const contentType of [
+      "text/html",
+      "text/html; charset=utf-8",
+      "text/plain",
+      "application/json",
+      "image/svg+xml",
+    ]) {
+      const app = makeDispatcher(() =>
+        Promise.resolve(
+          new Response("Body", { headers: { "Content-Type": contentType } }),
+        ),
+      );
+      for (const method of ["GET", "HEAD"]) {
+        const response = await app.fetch(
+          new Request("https://alpha.owner.workers.dev/", {
+            method,
+            headers: { "Cache-Control": "no-cache" },
+          }),
+          env,
+          execution,
+        );
+        expect(
+          response.headers
+            .get("Content-Security-Policy")
+            ?.includes("style-src-elem 'self' 'unsafe-inline'"),
+        ).toBe(contentType.startsWith("text/html"));
+      }
+    }
+    const app = makeDispatcher(() => Promise.resolve(new Response("Unused")));
+    const docs = await app.fetch(
+      new Request("https://alpha.owner.workers.dev/docs/"),
+      env,
+      execution,
+    );
+    expect(docs.headers.get("Content-Security-Policy")).toContain(
+      "style-src-elem 'self' 'unsafe-inline'",
+    );
+    const metadata = await app.fetch(
+      new Request("https://alpha.owner.workers.dev/agents.txt"),
+      env,
+      execution,
+    );
+    expect(metadata.headers.get("Content-Security-Policy")).not.toContain(
+      "unsafe-inline",
+    );
   });
   it("never lends renderer capability to metadata/static fallthrough or safe API methods", async () => {
     let rendered = 0;

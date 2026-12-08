@@ -1,3 +1,4 @@
+import { productionStyleCspSmoke } from "./style-csp-smoke";
 import { productionSearchControlsSmoke } from "./search-controls-smoke";
 import { productionObserverPresentationSmoke } from "./observer-presentation-smoke";
 import { productionCrawlerHeadSmoke } from "./crawler-head-smoke";
@@ -187,6 +188,12 @@ try {
   };
   server = startServer();
   await waitReady(server);
+  const styleBrowser = await chromium.launch({ headless: true });
+  try {
+    await productionStyleCspSmoke(styleBrowser, origin);
+  } finally {
+    await styleBrowser.close();
+  }
   const response = await boundedFetch(origin);
   const html = await response.text();
   assert.match(html, /Posts/);
