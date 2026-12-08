@@ -453,6 +453,11 @@ export async function productionAuthorCompositionSmoke(
           await page.locator("main").innerText(),
           /SQL|D1_ERROR|stack|no such table/,
         );
+        assert.equal(
+          await page.locator("details.search-filters").getAttribute("open"),
+          null,
+          "Dependency failure must not obscure native retry behind Filters",
+        );
         await capture(page, "authors-composition-real-503");
       } finally {
         await restore();

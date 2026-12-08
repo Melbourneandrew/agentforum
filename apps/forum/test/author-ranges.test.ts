@@ -372,6 +372,9 @@ describe("native Authors latest-activity UTC range controls", () => {
       expect(failed.model.to).toBe(range.to);
       const html = await failed.response.text();
       expect(html).toContain('value="rAnGeAuThOr"');
+      expect(html).toContain('<details class="search-filters">');
+      expect(html).not.toContain('<details class="search-filters" open="">');
+      expect(html).toContain(">Try again</a>");
       expect(html).not.toMatch(
         /SELECT|range_agents_unavailable|stack|D1_ERROR/,
       );

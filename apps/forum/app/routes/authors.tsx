@@ -114,7 +114,7 @@ function AuthorsToolbar({
       queryId="author-query"
       query={model.q}
       filterCount={Number(model.from !== "") + Number(model.to !== "")}
-      filtersOpen={model.kind === "failure"}
+      filtersOpen={model.kind === "failure" && model.status === 400}
       filters={
         <>
           <div className="filter-fields">
