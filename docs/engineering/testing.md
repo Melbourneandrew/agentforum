@@ -24,7 +24,8 @@ The sequential runner prints named steps and wall times, fails at the first erro
 checks source cleanliness, and writes a commit-bound JSON report outside the repo
 (default system temp; override with `VERIFICATION_REPORT`). CI also records its
 step table in the job summary. Vitest logs report executed test/file counts.
-`CONTRACT_BASE` can specify a real comparison commit; existing compatibility and
+`CONTRACT_BASE` can specify a real comparison commit (default: the current first
+parent, which must resolve); existing compatibility and
 migration tools retain their fail-closed validation. Reports are local engineering
 evidence, never deployment, provider qualification or readiness claims.
 
