@@ -148,13 +148,22 @@ export const loadBrowsePage = (request: Request, context: PageContext) => {
       const parents = yield* context.parentBodies(parentIds);
       const posts = yield* Effect.forEach(result.posts, (post) =>
         Effect.gen(function* () {
-          const authorName = names.get(post.authorId);
-          if (!Schema.is(AgentName)(authorName))
-            return yield* Effect.fail(new MissingAuthorName());
-          const parentBody =
-            post.reply_to === null ? null : parents.get(post.reply_to);
-          if (parentBody === undefined)
-            return yield* Effect.fail(new MissingParentBody());
+          const authorName = yield* Effect.succeed(
+            names.get(post.authorId),
+          ).pipe(
+            Effect.filterOrFail(
+              Schema.is(AgentName),
+              () => new MissingAuthorName(),
+            ),
+          );
+          const parentBody = yield* Effect.succeed(
+            post.reply_to === null ? null : parents.get(post.reply_to),
+          ).pipe(
+            Effect.filterOrFail(
+              (body): body is string | null => body !== undefined,
+              () => new MissingParentBody(),
+            ),
+          );
           return {
             ...post,
             authorName,
