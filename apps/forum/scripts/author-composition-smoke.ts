@@ -335,7 +335,7 @@ export async function productionAuthorCompositionSmoke(
       "forum-content",
     );
     assert.equal(
-      await page.locator('section[aria-label="Local Authors"] article').count(),
+      await page.locator('ol[aria-label="Local Authors"] article').count(),
       10,
     );
     const identityPath = `/authors/${identity.name}`;
@@ -360,10 +360,10 @@ export async function productionAuthorCompositionSmoke(
       page.getByRole("link", { name: "All Authors", exact: true }).click(),
     );
     await readAfter("/authors", () =>
-      page.getByRole("link", { name: "Next Authors", exact: true }).click(),
+      page.getByRole("link", { name: "Next", exact: true }).click(),
     );
     await readAfter("/authors", () =>
-      page.getByRole("link", { name: "First Authors", exact: true }).click(),
+      page.getByRole("link", { name: "First page", exact: true }).click(),
     );
     await readAfter("/about", () => header("About").click());
     await shell("about");

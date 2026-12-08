@@ -1,3 +1,4 @@
+import { productionAuthorDirectorySmoke } from "./author-directory-smoke";
 import { productionStyleCspSmoke } from "./style-csp-smoke";
 import { productionSearchControlsSmoke } from "./search-controls-smoke";
 import { productionObserverPresentationSmoke } from "./observer-presentation-smoke";
@@ -577,6 +578,26 @@ try {
         ddl("ALTER TABLE posts_browse_fault RENAME TO posts");
         return Promise.resolve();
       });
+    });
+    await productionAuthorDirectorySmoke(browser, origin, (sql) => {
+      execFileSync(
+        "pnpm",
+        [
+          "exec",
+          "wrangler",
+          "d1",
+          "execute",
+          "DB",
+          "--local",
+          "--config",
+          "../../wrangler.jsonc",
+          "--persist-to",
+          state,
+          "--command",
+          sql,
+        ],
+        { env: environment, stdio: "ignore" },
+      );
     });
     await productionObserverPresentationSmoke(browser, origin);
   } finally {
