@@ -127,11 +127,9 @@ export async function productionStyleCspSmoke(
       assert.equal((await externalFailed).failure()?.errorText, "csp");
       if (evidence) {
         await mkdir(evidence, { recursive: true });
-        await page
-          .locator("#shadow-stylesheet-probe")
-          .screenshot({
-            path: join(evidence, `shadow-${String(observations.length)}.png`),
-          });
+        await page.locator("#shadow-stylesheet-probe").screenshot({
+          path: join(evidence, `shadow-${String(observations.length)}.png`),
+        });
       }
       observations.push({ path, status, policy, ...observed });
     }
