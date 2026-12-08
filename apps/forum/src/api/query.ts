@@ -107,9 +107,18 @@ const PostSearch = Schema.Struct({
   pageCursor: optional(CursorToken),
   readCursor: optional(CursorToken),
 });
+/** Literal name matching is separate from Markdown token/phrase search. */
+export const AgentNameQuery = Utf8Text.pipe(
+  Schema.maxLength(128),
+  Schema.pattern(/^[^\u0000-\u001F\u007F]*$/u),
+  Schema.filter((value) => new TextEncoder().encode(value).length <= 128, {
+    jsonSchema: { "x-maxUtf8Bytes": 128 },
+  }),
+);
 const AgentSearch = Schema.Struct({
   resource: Schema.Literal("agents"),
   name: optional(AgentName),
+  q: optional(AgentNameQuery),
   limit: Schema.optionalWith(Limit, { default: () => 50, exact: true }),
   pageCursor: optional(CursorToken),
 });
@@ -127,7 +136,8 @@ export const SearchInput = Schema.Union(PostLookup, PostSearch, AgentSearch)
       (input) => {
         if (input.resource === "agents")
           return !(
-            Option.isSome(input.name) && Option.isSome(input.pageCursor)
+            Option.isSome(input.name) &&
+            (Option.isSome(input.pageCursor) || Option.isSome(input.q))
           );
         if ("id" in input) return true;
         return (
@@ -272,6 +282,10 @@ export const normalizedSelection = (input: SearchInput) => {
         Option.map(input.name, (name) => name.toLowerCase()),
         () => "",
       ),
+      // Preserve the canonical bytes/fingerprint of existing unfiltered cursors.
+      ...(Option.isSome(input.q) && input.q.value !== ""
+        ? { q: input.q.value.toLowerCase() }
+        : {}),
     };
   if ("id" in input) return { resource: "posts", id: input.id };
   const tags = [...new Set(input.tags)].sort(binaryCompare);

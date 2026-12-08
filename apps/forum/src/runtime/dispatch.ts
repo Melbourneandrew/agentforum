@@ -1,3 +1,4 @@
+import { AgentDirectory, agentDirectoryLayer } from "../agents/service.js";
 import { serveCrawler } from "../crawling/serve.js";
 import { serveStaticDocs } from "../crawling/static.js";
 import { readClient } from "../../app/browsing/client-manifest.js";
@@ -180,6 +181,12 @@ const makeHandler = (render: Render) => ({
       }
       const response = await render(request, {
         origin,
+        authorNames: (ids) =>
+          Effect.flatMap(AgentDirectory, (directory) =>
+            directory.names(ids),
+          ).pipe(
+            Effect.provide(agentDirectoryLayer.pipe(Layer.provide(context))),
+          ),
         search: (input) =>
           Effect.flatMap(ForumQueries, (query) => query.search(input)).pipe(
             Effect.provide(
