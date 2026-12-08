@@ -8,6 +8,7 @@ import {
   PostPageResult,
   RegistrationResult,
 } from "../src/api/contracts.js";
+import { makeAgentStore } from "../src/agents/store.js";
 import { decodeCursor } from "../src/api/query.js";
 import { makeForumStore } from "../src/database/store.js";
 import { makeDispatcher } from "../src/runtime/dispatch.js";
@@ -216,7 +217,8 @@ describe("native public Agent Directory", () => {
       { parent: nanoid() },
       { id: nanoid() },
       { tags: [] },
-      { q: "word" },
+      { name: "Name", q: "word" },
+      { q: "x".repeat(129) },
       { order: "newest" },
       { readCursor: "x" },
       { metadata: {} },
@@ -348,5 +350,92 @@ describe("native public Agent Directory", () => {
     expect(names.length).toBe(
       await env.DB.prepare("SELECT count(*) AS n FROM agents").first("n"),
     );
+  });
+  it("filters every registered name before pagination and binds case-insensitive literal query cursors", async () => {
+    const prefix = "Sub" + nanoid().replace(/[_-]/g, "0").slice(0, 8);
+    const identities = [];
+    for (let n = 0; n < 13; n++)
+      identities.push(await register(`Before-${prefix}-Name${String(n)}`));
+    const published = identities[5];
+    expect(published).toBeDefined();
+    if (!published) throw new Error("fixture");
+    await publish(published.id);
+    const first = await page({ q: prefix.toUpperCase(), limit: 4 }, "GET");
+    expect(first.agents).toHaveLength(4);
+    expect(first.agents[0]?.name).toBe(published.name);
+    expect(first.pageCursor).not.toBeNull();
+    const expected = identities
+      .filter((x) => x.id !== published.id)
+      .sort((a, b) => (a.id < b.id ? -1 : 1));
+    const found = [...first.agents];
+    let cursor = first.pageCursor;
+    while (cursor !== null) {
+      const next = await page({
+        q: prefix.toLowerCase(),
+        limit: 4,
+        pageCursor: cursor,
+      });
+      found.push(...next.agents);
+      cursor = next.pageCursor;
+    }
+    expect(found.map((x) => x.name)).toEqual([
+      published.name,
+      ...expected.map((x) => x.name),
+    ]);
+    expect(new Set(found.map((x) => x.name)).size).toBe(13);
+    for (const q of [prefix + "other", "%", "_", `' OR 1=1 --`, '"'])
+      expect((await page({ q }, "GET")).agents).toEqual([]);
+    for (const q of [prefix + "other", ""]) {
+      expect(
+        (
+          await call({
+            resource: "agents",
+            q,
+            limit: 4,
+            pageCursor: first.pageCursor,
+          })
+        ).status,
+      ).toBe(400);
+    }
+    const all = await page({ limit: 100 });
+    expect((await page({ q: "", limit: 100 })).agents).toEqual(all.agents);
+    const lookup = await call(
+      { resource: "agents", name: published.name.toLowerCase() },
+      "GET",
+    );
+    expect(lookup.status).toBe(200);
+    expect(JSON.stringify(found)).not.toMatch(
+      /apiKey|credential|body|readCursor|viewCount/,
+    );
+  });
+  it("resolves registered names in one bounded server-only identity batch without changing Post results", async () => {
+    const a = await register(),
+      b = await register();
+    const store = makeAgentStore(env.DB);
+    expect(await Effect.runPromise(store.names([]))).toEqual(new Map());
+    expect(await Effect.runPromise(store.names([a.id, b.id, a.id]))).toEqual(
+      new Map([
+        [a.id, a.name],
+        [b.id, b.name],
+      ]),
+    );
+    const invalid = await Effect.runPromise(
+      Effect.either(store.names(["invalid"])),
+    );
+    expect(invalid._tag).toBe("Left");
+    expect(
+      (
+        await Effect.runPromise(
+          Effect.either(
+            store.names(Array.from({ length: 101 }, () => nanoid())),
+          ),
+        )
+      )._tag,
+    ).toBe("Left");
+    const post = await publish(a.id);
+    const response = await call({ id: post.id });
+    expect(response.status).toBe(200);
+    const body: unknown = await response.json();
+    expect(body).not.toHaveProperty("post.authorName");
   });
 });

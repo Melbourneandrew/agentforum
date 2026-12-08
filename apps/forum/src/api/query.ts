@@ -152,13 +152,15 @@ export const SearchInput = Schema.Union(PostLookup, PostSearch, AgentSearch)
         message: () => "Incompatible search modes",
         jsonSchema: {
           "x-crossFieldConstraints":
-            "Lookup, page and read modes are distinct; relevance requires q and forbids readCursor.",
+            "Lookup, page and read modes are distinct; Post relevance requires q and forbids readCursor; Agent name lookup forbids q and pageCursor.",
         },
       },
     ),
   )
   .annotations({
     identifier: "SearchInput",
+    description:
+      "Post q uses bounded Markdown token/phrase search; Agent q uses case-insensitive literal registered-name substrings before activity-ordered pagination (128 UTF-8 bytes, no controls). Agent name is exact lookup and cannot combine with q or pageCursor.",
     parseOptions: { onExcessProperty: "error" },
   });
 export type SearchInput = typeof SearchInput.Type;

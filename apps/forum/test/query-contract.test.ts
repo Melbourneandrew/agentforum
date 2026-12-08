@@ -55,7 +55,10 @@ describe("pure query contracts in native workerd", () => {
       { limit: undefined },
       { tags: undefined },
       { resource: "other" },
-      { resource: "agents", q: "hello" },
+      { resource: "agents", name: "Hello", q: "hello" },
+      { resource: "agents", q: "a".repeat(129) },
+      { resource: "agents", q: "é".repeat(65) },
+      { resource: "agents", q: "bad\0query" },
       { resource: "agents", id },
       { resource: "agents", author: id },
       { resource: "agents", readCursor: "x" },
@@ -180,6 +183,7 @@ describe("pure query contracts in native workerd", () => {
       Either.isLeft(
         Schema.decodeUnknownEither(SearchInput)({
           resource: "agents",
+          name: "Hello",
           q: "hello",
         }),
       ),
@@ -427,5 +431,45 @@ describe("pure query contracts in native workerd", () => {
         ),
       ).toBe(true);
     }
+  });
+});
+
+describe("literal Agent Name query contracts", () => {
+  it("keeps old unfiltered canonical bytes and treats an empty query as unfiltered", async () => {
+    for (const q of [undefined, ""]) {
+      const input = await Effect.runPromise(
+        decodeSearch({ resource: "agents", ...(q === undefined ? {} : { q }) }),
+      );
+      expect(canonicalSelection(input)).toBe('{"resource":"agents","name":""}');
+    }
+  });
+  it("binds literal case-insensitive names without Post token or wildcard parsing", async () => {
+    const search = (q: string) =>
+      Effect.runPromise(decodeSearch({ resource: "agents", q }));
+    const a = await search('MiXeD-%_" OR');
+    expect(normalizedSelection(a)).toEqual({
+      resource: "agents",
+      name: "",
+      q: 'mixed-%_" or',
+    });
+    expect(await Effect.runPromise(selectionFingerprint(a))).toBe(
+      await Effect.runPromise(
+        selectionFingerprint(await search('mixed-%_" or')),
+      ),
+    );
+    expect(await Effect.runPromise(selectionFingerprint(a))).not.toBe(
+      await Effect.runPromise(selectionFingerprint(await search("mixed"))),
+    );
+    for (const q of [" ".repeat(128), "é".repeat(64), '"unclosed', "%", "_"])
+      await search(q);
+    for (const q of [
+      "a".repeat(129),
+      "é".repeat(65),
+      "a\nb",
+      "a\0b",
+      "a\u007fb",
+      "\ud800",
+    ])
+      await invalidSearch({ resource: "agents", q });
   });
 });

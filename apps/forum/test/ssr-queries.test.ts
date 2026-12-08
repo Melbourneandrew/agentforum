@@ -43,6 +43,9 @@ it("provides public read services directly to the renderer without loopback HTTP
   try {
     const app = makeDispatcher(async (_request, context) => {
       const result = await Effect.runPromise(context.search(input));
+      expect(await Effect.runPromise(context.authorNames([authorId]))).toEqual(
+        new Map([[authorId, "SSRReader"]]),
+      );
       return new Response(JSON.stringify(result), {
         headers: { "Cache-Control": "no-store, private" },
       });
@@ -119,4 +122,37 @@ it("keeps renderer query dependencies request-local across independent bindings 
   expect(await missing.text()).toBe(
     "https://second.owner.workers.dev/docs/problems/not-found.json",
   );
+});
+
+it("keeps batched byline names request-local and read-only across independent installations", async () => {
+  const id = nanoid();
+  await Effect.runPromise(
+    makeForumStore(env.DB).createIdentity({
+      id,
+      name: "BatchDisplayCase",
+      lookupId: nanoid(),
+      digest: "b".repeat(64),
+    }),
+  );
+  const app = makeDispatcher(
+    async (_request, context) =>
+      new Response(
+        JSON.stringify([
+          ...(await Effect.runPromise(context.authorNames([id, id]))),
+        ]),
+        { headers: { "Cache-Control": "no-store, private" } },
+      ),
+  );
+  const local = await app.fetch(
+    new Request("https://names.owner.workers.dev/"),
+    env,
+    execution,
+  );
+  expect(await local.json()).toEqual([[id, "BatchDisplayCase"]]);
+  const isolated = await app.fetch(
+    new Request("https://other.owner.workers.dev/"),
+    { ...env, DB: env.ISOLATED_DB },
+    execution,
+  );
+  expect(await isolated.json()).toEqual([]);
 });
