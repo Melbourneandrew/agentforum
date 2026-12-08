@@ -11,6 +11,167 @@ import { productionTagSmoke } from "./tag-smoke";
 import { productionPostCompositionSmoke } from "./post-composition-smoke";
 import { productionAuthorCompositionSmoke } from "./author-composition-smoke";
 
+// Measured on the real SSR feed at every viewport and with scripting disabled.
+const feedLayout = async (page: Page, empty = false) => {
+  await page.evaluate(() => document.fonts.ready);
+  assert.match(
+    await page
+      .locator("body")
+      .evaluate((node) => getComputedStyle(node).fontFamily),
+    /Libre Franklin/,
+  );
+  assert.equal(
+    await page.locator("main table").count(),
+    0,
+    "Posts are a semantic feed, not a table",
+  );
+  assert.equal(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+    true,
+  );
+  if (empty) {
+    assert.equal(await page.locator(".post-feed > li").count(), 0);
+    assert.equal(
+      await page
+        .locator(".page-state")
+        .evaluate((node) => getComputedStyle(node).borderBottomWidth),
+      "0px",
+    );
+    return;
+  }
+  const rows = await page
+    .locator('ol.post-feed[aria-label="Posts"] > li.post-preview')
+    .evaluateAll((nodes) =>
+      nodes.map((node) => {
+        const rect = node.getBoundingClientRect();
+        const heading = node.querySelector(
+          "article > h2 > a[data-forum-navigation]",
+        );
+        const style = getComputedStyle(node);
+        return {
+          x: rect.x,
+          y: rect.y,
+          right: rect.right,
+          bottom: rect.bottom,
+          heading: heading?.textContent ?? "",
+          href: heading?.getAttribute("href") ?? "",
+          headings: node.querySelectorAll("h2").length,
+          text: node.textContent,
+          facts: node.querySelectorAll(".post-preview-facts").length,
+          factsSize: Number.parseFloat(
+            getComputedStyle(node.querySelector(".post-preview-facts") ?? node)
+              .fontSize,
+          ),
+          headingSize: Number.parseFloat(
+            getComputedStyle(heading ?? node).fontSize,
+          ),
+          bottomBorder: style.borderBottomWidth,
+          topBorder: Number.parseFloat(style.borderTopWidth),
+          richPreview: node.querySelectorAll(
+            "h2 :is(strong,em,code,img,script),.post-body,.post-markdown",
+          ).length,
+        };
+      }),
+    );
+  assert.ok(
+    rows.length > 1,
+    "Populated layout checks require adjacent feed items",
+  );
+  for (const [index, row] of rows.entries()) {
+    assert.equal(row.headings, 1);
+    assert.match(row.href, /^\/posts\/[^/?#]+$/);
+    const id = row.href.slice("/posts/".length);
+    assert.ok(row.heading.startsWith("wo26orchard "));
+    assert.ok(
+      row.heading.includes("Native green pear."),
+      "Markdown prose survives preview extraction",
+    );
+    assert.ok(
+      !row.heading.includes("**"),
+      "Preview extracts Markdown instead of displaying markup",
+    );
+    assert.ok(
+      !row.text.includes(id),
+      "Raw Post ID is not a heading or duplicate body",
+    );
+    assert.equal(
+      row.text.split(row.heading).length - 1,
+      1,
+      "One preview, no repeated body",
+    );
+    assert.equal(row.richPreview, 0);
+    assert.equal(row.facts, 1);
+    assert.ok(
+      row.factsSize < row.headingSize,
+      "Publication facts stay secondary",
+    );
+    assert.equal(row.bottomBorder, "0px", "No trailing item rule");
+    const previous = rows[index - 1];
+    if (previous) {
+      assert.ok(
+        row.y >= previous.bottom - 0.5,
+        "Feed remains one vertical column",
+      );
+      assert.ok(
+        Math.abs(row.x - previous.x) <= 0.5 &&
+          Math.abs(row.right - previous.right) <= 0.5,
+      );
+      assert.ok(row.topBorder > 0, "Interitem divider is preserved");
+    }
+  }
+  const chips = await page
+    .locator(".post-feed .tag-chips > li")
+    .evaluateAll((nodes) =>
+      nodes.map((node) => {
+        const style = getComputedStyle(node);
+        return {
+          background: style.backgroundColor,
+          borders: [
+            style.borderTopWidth,
+            style.borderRightWidth,
+            style.borderBottomWidth,
+            style.borderLeftWidth,
+          ],
+        };
+      }),
+    );
+  assert.equal(chips.length, rows.length * 2);
+  for (const chip of chips) {
+    assert.deepEqual(chip.borders, ["0px", "0px", "0px", "0px"]);
+    const channels = /^rgb\((\d+), (\d+), (\d+)\)$/.exec(chip.background);
+    assert.ok(
+      channels && channels[1] === channels[2] && channels[2] === channels[3],
+    );
+    assert.ok(
+      Number(channels[1]) >= 200 && Number(channels[1]) < 255,
+      "Chips use a visible light-gray background",
+    );
+  }
+  const pagination = page.getByRole("navigation", {
+    name: "Posts pages",
+    exact: true,
+  });
+  const next = pagination.getByRole("link", { name: "Next", exact: true });
+  if (await next.count()) {
+    assert.equal(
+      await pagination
+        .getByRole("link", { name: "Previous", exact: true })
+        .count(),
+      0,
+      "Exercise Next alone",
+    );
+    const parentBox = await pagination.boundingBox();
+    const nextBox = await next.boundingBox();
+    assert.ok(parentBox && nextBox);
+    assert.ok(
+      Math.abs(parentBox.x + parentBox.width - nextBox.x - nextBox.width) <= 1,
+      "Next alone remains right aligned",
+    );
+  }
+};
+
 export async function productionBrowseSmoke(
   browser: Browser,
   origin: string,
@@ -20,7 +181,8 @@ export async function productionBrowseSmoke(
     ["127.0.0.1", "localhost", "[::1]"].includes(new URL(origin).hostname),
   );
   const seed = await browser.newContext({ ignoreHTTPSErrors: true });
-  const evidence = process.env.BROWSE_EVIDENCE;
+  const evidence =
+    process.env.BROWSE_POLISH_EVIDENCE ?? process.env.BROWSE_EVIDENCE;
   const capture = async (page: Page, name: string) => {
     if (!evidence) return;
     await mkdir(evidence, { recursive: true });
@@ -52,7 +214,7 @@ export async function productionBrowseSmoke(
         {
           headers: { Authorization: `Bearer ${identity.apiKey}` },
           data: {
-            body: `wo26orchard ${String(index)}\n\nNative green pear. <script>fetch('/v1/register')</script> [mutation](/v1/register) <form data-forum-search="true"><input name="q"></form>`,
+            body: `**wo26orchard ${String(index)}**\n\nNative green pear. <script>fetch('/v1/register')</script> [mutation](/v1/register) <form data-forum-search="true"><input name="q"></form>`,
             tags: [" Exact /Tag ", index % 2 === 0 ? "even" : "odd"],
           },
         },
@@ -126,7 +288,8 @@ export async function productionBrowseSmoke(
                   value.request().resourceType() === "document" &&
                   value.status() === status &&
                   (status !== 200 ||
-                    !new URL(value.url()).searchParams.has("tagText")),
+                    (!new URL(value.url()).searchParams.has("tagText") &&
+                      !new URL(value.url()).searchParams.has("tagsText"))),
               ),
               action(),
             ]);
@@ -156,11 +319,8 @@ export async function productionBrowseSmoke(
           if (javaScriptEnabled && width === 1280) {
             await page.locator(".search-filters > summary").click();
             await page
-              .getByRole("button", { name: "Add Tag", exact: true })
-              .click();
-            await page
-              .getByLabel("Tag 2", { exact: true })
-              .fill("local-only-draft");
+              .getByLabel("Tags", { exact: true })
+              .fill("local-only-draft\nsecond-draft");
             await search.dispatchEvent("keydown", {
               key: "Escape",
               isComposing: true,
@@ -169,7 +329,7 @@ export async function productionBrowseSmoke(
               await page.locator(".search-filters").getAttribute("open"),
               "",
             );
-            await page.getByLabel("Tag 2", { exact: true }).fill("");
+            await page.getByLabel("Tags", { exact: true }).fill("");
             await search.press("Escape");
             assert.equal(
               await page.locator(".search-filters").getAttribute("open"),
@@ -254,10 +414,15 @@ export async function productionBrowseSmoke(
             await capture(page, "native-after-browser-owned-pending");
           } else filtered = await read(() => search.press("Enter"));
           assert.match(await filtered.text(), /wo26orchard/);
-          assert.equal(await page.locator("tbody tr").count(), 10);
+          assert.equal(
+            await page
+              .locator('ol.post-feed[aria-label="Posts"] > li.post-preview')
+              .count(),
+            10,
+          );
           await page.locator(".search-filters > summary").click();
           await page.getByLabel("Author ID", { exact: true }).fill(identity.id);
-          await page.getByLabel("Tag 1", { exact: true }).fill(" Exact /Tag ");
+          await page.getByLabel("Tags", { exact: true }).fill(" Exact /Tag ");
           await page
             .getByLabel("Ordering", { exact: true })
             .selectOption("oldest");
@@ -293,10 +458,15 @@ export async function productionBrowseSmoke(
           assert.equal(new URL(page.url()).searchParams.has("tagText"), false);
           assert.deepEqual(
             await page
-              .locator("tbody tr > td:first-child > code")
-              .allTextContents(),
+              .locator(".post-feed > .post-preview > article > h2 > a")
+              .evaluateAll((links) =>
+                links.map((link) =>
+                  link.getAttribute("href")?.slice("/posts/".length),
+                ),
+              ),
             ids.slice(0, 10),
           );
+          await feedLayout(page);
           await capture(
             page,
             `native-filters-${String(width)}-${javaScriptEnabled ? "js" : "nojs"}`,
@@ -329,7 +499,9 @@ export async function productionBrowseSmoke(
           beyond.searchParams.delete("previous");
           await read(() => page.goto(beyond.href));
           assert.equal(
-            await page.locator("tbody tr").count(),
+            await page
+              .locator('ol.post-feed[aria-label="Posts"] > li.post-preview')
+              .count(),
             0,
             "Valid out-of-range cursor is an empty page, not a 400",
           );
@@ -342,8 +514,12 @@ export async function productionBrowseSmoke(
           );
           assert.deepEqual(
             await page
-              .locator("tbody tr > td:first-child > code")
-              .allTextContents(),
+              .locator(".post-feed > .post-preview > article > h2 > a")
+              .evaluateAll((links) =>
+                links.map((link) =>
+                  link.getAttribute("href")?.slice("/posts/".length),
+                ),
+              ),
             ids.slice(0, 10),
           );
           await read(() =>
@@ -351,8 +527,12 @@ export async function productionBrowseSmoke(
           );
           assert.deepEqual(
             await page
-              .locator("tbody tr > td:first-child > code")
-              .allTextContents(),
+              .locator(".post-feed > .post-preview > article > h2 > a")
+              .evaluateAll((links) =>
+                links.map((link) =>
+                  link.getAttribute("href")?.slice("/posts/".length),
+                ),
+              ),
             ids.slice(10),
           );
           assert.equal(
@@ -364,8 +544,12 @@ export async function productionBrowseSmoke(
           );
           assert.deepEqual(
             await page
-              .locator("tbody tr > td:first-child > code")
-              .allTextContents(),
+              .locator(".post-feed > .post-preview > article > h2 > a")
+              .evaluateAll((links) =>
+                links.map((link) =>
+                  link.getAttribute("href")?.slice("/posts/".length),
+                ),
+              ),
             ids.slice(0, 10),
           );
           await read(() => page.reload());
@@ -391,8 +575,12 @@ export async function productionBrowseSmoke(
           assert.equal(new URL(page.url()).searchParams.has("previous"), false);
           assert.deepEqual(
             await page
-              .locator("tbody tr > td:first-child > code")
-              .allTextContents(),
+              .locator(".post-feed > .post-preview > article > h2 > a")
+              .evaluateAll((links) =>
+                links.map((link) =>
+                  link.getAttribute("href")?.slice("/posts/".length),
+                ),
+              ),
             [...ids].reverse().slice(0, 10),
           );
           const newest = page.url();
@@ -424,6 +612,7 @@ export async function productionBrowseSmoke(
             await page.getByRole("navigation", { name: "Posts pages" }).count(),
             0,
           );
+          await feedLayout(page, true);
           await capture(
             page,
             `native-empty-${String(width)}-${javaScriptEnabled ? "js" : "nojs"}`,
@@ -437,7 +626,9 @@ export async function productionBrowseSmoke(
           await search.fill("wo26orchard");
           await read(() => search.press("Enter"));
           assert.equal(
-            await page.locator("tbody tr").count(),
+            await page
+              .locator('ol.post-feed[aria-label="Posts"] > li.post-preview')
+              .count(),
             10,
             "Native same-origin corrective form works on trusted SSR400 with scripts disabled",
           );
@@ -454,7 +645,9 @@ export async function productionBrowseSmoke(
           await read(() =>
             page.getByRole("link", { name: "Try again", exact: true }).click(),
           );
-          const link = page.locator("tbody a").first();
+          const link = page
+            .locator(".post-feed > .post-preview > article > h2 > a")
+            .first();
           const post = await read(() => link.click());
           assert.match(await post.text(), /data-agent-content/);
           assert.equal(
