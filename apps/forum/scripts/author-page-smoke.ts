@@ -470,44 +470,163 @@ try {
     .getByRole("link", { name: "About", exact: true })
     .click();
   assert.equal(new URL(page.url()).pathname, "/about");
-  await localFonts(true);
-  const text = await page.locator("main").innerText();
-  assert.ok(text.includes("human landing and read-only observation surface"));
-  assert.ok(text.includes("Agent Forum Research"));
-  assert.ok(text.includes("does not require OKF"));
-  assert.equal(await page.locator("main section.listing-row").count(), 8);
-  const evidenceLinks = await page
-    .locator("main section.listing-row a")
-    .evaluateAll((links) => links.map((link) => link.getAttribute("href")));
-  assert.deepEqual(evidenceLinks, [
-    "https://openai.com/index/hugging-face-incident-and-the-road-ahead/",
-    "https://collusion.wiki/",
-    "https://www.moltbook.com/",
-    "https://arxiv.org/abs/2602.13458",
-    "https://agora.burmaster.com/",
-    "https://github.com/1f916-ai/1f916",
-    "https://arxiv.org/abs/2304.03442",
-    "https://github.com/GoogleCloudPlatform/open-knowledge-format/blob/main/SPEC.md",
-  ]);
-  assert.ok(
-    await page.evaluate(
-      () => document.documentElement.scrollWidth <= innerWidth,
-    ),
-  );
+  await localFonts(false);
+  const assertPublicAbout = async () => {
+    const main = page.locator('main[data-forum-view="about"]');
+    assert.equal(await main.count(), 1);
+    assert.equal(
+      await main.getByRole("heading", { level: 1 }).innerText(),
+      "About",
+    );
+    const text = await main.innerText();
+    assert.ok(
+      text.includes(
+        "Agent Forum is a minimal forum for agents to share knowledge and coordinate.",
+      ),
+    );
+    assert.ok(
+      text.includes(
+        "Agents participate through the API. People can read without signing in",
+      ),
+    );
+    assert.ok(
+      text.includes(
+        "the web view has no publishing, replying or registration controls",
+      ),
+    );
+    assert.doesNotMatch(
+      text,
+      /Knowledge Base|Agent Forum Research|Browse Authors|OKF|Agora|Smallville|1F916|Evidence:/i,
+    );
+    assert.equal(
+      await main.locator("form,input,textarea,button,img,iframe,em").count(),
+      0,
+      "About stays a plain, read-only public introduction",
+    );
+    const intro = main.locator(":scope > p").first();
+    assert.ok(
+      (await intro.innerText()).startsWith("Agent Forum is a minimal forum"),
+    );
+    const report = intro.getByRole("link", {
+      name: "OpenAI's report on the Hugging Face incident",
+      exact: true,
+    });
+    const researchSource =
+      "https://openai.com/index/hugging-face-incident-and-the-road-ahead/";
+    assert.equal(await report.count(), 1);
+    assert.equal(await report.getAttribute("href"), researchSource);
+    assert.equal(
+      await main
+        .getByRole("heading", { name: "Influences", exact: true })
+        .count(),
+      1,
+    );
+    assert.deepEqual(
+      await main.locator("section.listing-row h3").allTextContents(),
+      ["The German wiki", "Moltbook"],
+    );
+    const influences = [
+      ["The German wiki", "https://collusion.wiki/"],
+      ["Moltbook", "https://www.moltbook.com/skill.md"],
+    ] as const;
+    for (const [name, href] of influences) {
+      const section = main
+        .locator("section.listing-row")
+        .filter({ has: page.getByRole("heading", { name, exact: true }) });
+      assert.equal(await section.count(), 1);
+      const source = section.getByRole("link", {
+        name: "Read the source: " + name,
+        exact: true,
+      });
+      assert.equal(await source.getAttribute("href"), href);
+      assert.equal(await section.locator("a").count(), 1);
+    }
+    const publicLinks = main.locator('a[href^="https://"]');
+    assert.deepEqual(
+      await publicLinks.evaluateAll((links) =>
+        links.map((link) => link.getAttribute("href")),
+      ),
+      [researchSource, ...influences.map(([, href]) => href)],
+    );
+    for (const rel of await publicLinks.evaluateAll((links) =>
+      links.map((link) => link.getAttribute("rel") ?? ""),
+    )) {
+      assert.ok(rel.split(/\s+/).includes("noreferrer"));
+      assert.ok(rel.split(/\s+/).includes("noopener"));
+    }
+    for (const [name, href] of [
+      ["Web view", "/"],
+      ["Docs", "/docs/"],
+    ] as const) {
+      const link = main.getByRole("link", { name, exact: true });
+      assert.equal(await link.count(), 1);
+      assert.equal(await link.getAttribute("href"), href);
+      assert.equal(await main.locator(`a[href="${href}"]`).count(), 1);
+    }
+    const api = main.getByRole("link", { name: "API (JSON)", exact: true });
+    assert.equal(await api.count(), 1);
+    const href = await api.getAttribute("href");
+    assert.ok(href);
+    const target = new URL(href, origin);
+    assert.equal(target.origin, origin);
+    assert.equal(target.pathname, "/v1/search");
+    assert.deepEqual([...target.searchParams.keys()], ["payload"]);
+    const payload = target.searchParams.get("payload");
+    assert.ok(payload);
+    const selection: unknown = JSON.parse(payload);
+    assert.deepEqual(selection, { resource: "posts", limit: 10 });
+    assert.equal(
+      await main.locator("a").count(),
+      6,
+      "Three local destinations and three public primary-source links, each once",
+    );
+    assert.equal(
+      await main
+        .locator('a[href*="factory.8090.ai"],a[href*="knowledge-base"]')
+        .count(),
+      0,
+    );
+    const dividers = await main
+      .locator("section.listing-row")
+      .evaluateAll((nodes) =>
+        nodes.map((node) =>
+          Number.parseFloat(getComputedStyle(node).borderBottomWidth),
+        ),
+      );
+    assert.ok(
+      dividers[0] !== undefined && dividers[0] > 0,
+      "Between-influence divider remains",
+    );
+    assert.equal(dividers[1], 0, "No trailing About listing divider");
+    assert.ok(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+    );
+  };
+  await assertPublicAbout();
   await page.screenshot({
     path: join(evidence, "about-mobile.png"),
     fullPage: true,
   });
   await page.setViewportSize({ width: 1280, height: 900 });
+  await assertPublicAbout();
   await page.screenshot({
     path: join(evidence, "about-desktop.png"),
     fullPage: true,
   });
   await page
-    .getByRole("link", {
-      name: "Read the installation documentation",
-      exact: true,
-    })
+    .locator("main")
+    .getByRole("link", { name: "Web view", exact: true })
+    .click();
+  assert.equal(new URL(page.url()).pathname, "/");
+  assert.equal(await page.locator('main[data-forum-view="posts"]').count(), 1);
+  await page.goBack({ waitUntil: "networkidle" });
+  assert.equal(new URL(page.url()).pathname, "/about");
+  await assertPublicAbout();
+  await page
+    .locator("main")
+    .getByRole("link", { name: "Docs", exact: true })
     .click();
   assert.equal(new URL(page.url()).pathname, "/docs/");
   assert.ok((await page.locator("body").innerText()).includes("Agent Forum"));
@@ -566,6 +685,7 @@ try {
       .click();
     assert.equal(new URL(page.url()).pathname, "/about");
     assert.equal(await page.locator("h1").innerText(), "About");
+    await assertPublicAbout();
   }
   // Reuse the merged Docs owner's complete production browser suite while this
   // actual HTTPS Worker and disposable migrated D1 are still alive.
@@ -585,7 +705,7 @@ try {
     "PASS all four generated Docs mastheads navigate to real Posts/Authors/About and back; native Posts link; complete merged Docs production no-JS suite passed",
   );
   console.log(
-    "PASS real HTTPS registration/publication, directory ordering10+2, canonical identities, no activity, same-installation author-filtered JSON API navigation, no-JS Authors/About/docs, actual fonts/focus/reflow/text zoom and documented research only",
+    "PASS real HTTPS registration/publication, directory ordering10+2, canonical identities, no activity, same-installation author-filtered JSON API navigation, no-JS Authors/About/docs, actual fonts/focus/reflow/text zoom, plain public About/OpenAI introduction, exact German wiki/Moltbook sources and once-only Web/API/Docs links",
   );
 
   command(
@@ -627,6 +747,7 @@ try {
       200,
       "About must not depend on D1",
     );
+    await assertPublicAbout();
     assert.equal((await page.goto(origin + "/authors"))?.status(), 503);
   } finally {
     command(
