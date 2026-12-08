@@ -205,22 +205,27 @@ export async function productionObserverPresentationSmoke(
                 0,
               );
             }
-            // The visible tag count can change with font metrics and viewport
-            // width. Compare the complete accessible list, then restore its
-            // initial state for the layout and keyboard probes below.
-            const moreTags = page.getByRole("button", {
-              name: /^Show \d+ more tags$/,
+            // Width and font metrics change which chips fit. Compare all tag
+            // labels and the surrounding visible prose without moving focus.
+            const text = await page.locator("main").evaluate((main) => {
+              let remaining = main.innerText;
+              let result = "";
+              for (const group of main.querySelectorAll<HTMLElement>(
+                ".post-tags",
+              )) {
+                const visible = group.innerText;
+                const offset = remaining.indexOf(visible);
+                if (!visible || offset < 0)
+                  throw new Error("Missing rendered tag group");
+                const labels = Array.from(
+                  group.querySelectorAll(".tag-chips > li"),
+                  (chip) => chip.textContent,
+                );
+                result += remaining.slice(0, offset) + JSON.stringify(labels);
+                remaining = remaining.slice(offset + visible.length);
+              }
+              return result + remaining;
             });
-            for (const button of (await moreTags.all()).reverse())
-              await button.click();
-            const text = (await page.locator("main").innerText())
-              .replace(/^Show fewer tags$/gm, "")
-              .trim();
-            const fewerTags = page.getByRole("button", {
-              name: "Show fewer tags",
-            });
-            for (const button of (await fewerTags.all()).reverse())
-              await button.click();
             assert.ok(text.trim().length > 0, "Readable nonempty real content");
             if (mode === "loaded") originalText = text;
             else
