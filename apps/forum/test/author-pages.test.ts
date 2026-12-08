@@ -194,7 +194,7 @@ describe("real native D1 Authors pages", () => {
       throw new Error("Expected searched continuation");
     expect(second.model.agents).toEqual(expected.slice(10));
     expect(render(second.model)).toContain(
-      `href="${authorsHref(Option.none(), q)}">First page</a>`,
+      `href="${authorsHref(Option.none(), q)}" rel="prev">Previous</a>`,
     );
     expect(second.model.previous).toBe(authorsHref(Option.none(), q));
     const restored = await model(second.model.previous);
@@ -208,7 +208,14 @@ describe("real native D1 Authors pages", () => {
     );
     expect(html).not.toMatch(/name="(?:pageCursor|previous)"|<dl|<dt>Name/);
     expect(html).toContain('href="/authors">Clear search</a>');
-    expect(html).toContain("Directory JSON API</a>");
+    expect(html).not.toContain("Directory JSON API");
+    expect(html).not.toContain(
+      "Local Authors, ordered by latest publishing activity.",
+    );
+    expect(html).toContain('class="search-filters"');
+    expect(html).toContain('name="from"');
+    expect(html).toContain('name="to"');
+    expect(html).not.toContain('aria-disabled="true"');
     expect(html).toContain('href="/authors/PublicAuthor');
     for (const literal of [
       "%",

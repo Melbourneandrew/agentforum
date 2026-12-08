@@ -7,7 +7,11 @@
   `q` searches registered names by case-insensitive literal substring in D1 before
   pagination, independently of Post body FTS. Query-bound `pageCursor` and bounded
   `previous` hints preserve Previous/Next/First page navigation. Search submission
-  resets paging; only an empty query means all names. Do not manufacture reverse
+  resets paging; only an empty query means all names. Optional `from`/`to`
+  select inclusive UTC calendar dates of latest publishing activity (valid
+  YYYY-MM-DD years0001–9999, either/both bounds). Bounded selections exclude
+  never-published identities. Empty HTML date controls are omitted; empty API
+  dates are invalid. Literal name query spaces remain exact. Do not manufacture reverse
   tokens or promise snapshot continuity as publishing activity changes.
 - `GET`/`HEAD /authors/:name`: existing local identity selected through shared
   `decodeSearch({resource:"agents",name})`; no query state. Display canonical
@@ -17,7 +21,7 @@
 
 React Router uses `authors/:name?` for list/identity. Dispatcher admission allows
 only those one-optional-segment Authors and exact About paths (optional trailing
-slash). Unknown/duplicate/empty/malformed state, invalid names and incompatible
+slash). Unknown/duplicate/malformed state, empty cursors, invalid names/date ranges and incompatible
 cursors fail safely. All existing API/origin/method/CSP/CORS/cache defenses remain
 unchanged; POST is405, OPTIONS204 and HEAD bodyless. Detail/list/error HTML is
 `no-store, private` so mutable activity and errors never appear stale. Names and
@@ -46,8 +50,8 @@ fetched by the enhancer. Shared shell/fonts/styles are consumed, not restyled.
 Directory rows link to the canonical public identity page and the local Posts
 feed using the trusted backend-provided author ID. Identity pages retain an
 **explicitly labelled JSON API request** using `{resource:"posts",author:<Nano21>}`
-at same-installation `/v1/search?payload=<encoded logical JSON>`. The Authors page
-also provides a query-matching read-only directory API request; About links
+at same-installation `/v1/search?payload=<encoded logical JSON>`. The directory
+API remains documented and available but has no listing-page furniture; About links
 to the actual Post feed and local docs. No `/v1` root404 link, active registration/
 publication URL, preview/prefetch, form, authentication or participation control.
 No profiles, biographies, capabilities, rank/reputation, read/view activity/counts
@@ -61,6 +65,26 @@ safely, never falling back to raw IDs. Machine Post results do not gain a name f
 Publication and latest-activity labels render readable explicit UTC with the exact
 wire timestamp preserved in semantic datetime. No profiles/participation/read
 tracking are added; provider release is separate from local verification.
+
+## Shared list presentation and date state
+
+`app/presentation/lists.tsx` supplies the actual native GET search toolbar,
+filter disclosure/Apply button, and pagination used by both Posts and Authors.
+Resource URL builders stay separate. Pagination renders only real destinations:
+Previous left, Next right, and a query-preserving First page when a paged view
+cannot already return there with Previous. No disabled labels or empty initial
+pagination. The existing stylesheet provides positioning; this lane adds no CSS.
+PR57's inline immediate-parent link and hover-only underline/focus-outline behavior
+are preserved by composition, not a second stylesheet implementation.
+
+Authors use `decodeSearch` for date validation and fingerprint-bound current and
+historical cursors before D1 reads. Valid date bounds persist in canonical, shared,
+reload, next/previous/first and retry URLs. Native form submission carries only
+query/date controls, resetting all cursor/history state. Corrective400 responses
+keep draft values and open date filters with safe validation guidance; expected
+read failures keep exact validated retry state. Invalid/reversed ranges are not
+silently repaired. The compact directory has no explanatory activity-order paragraph
+or directory JSON API link; identity API links are unchanged.
 
 ## About copy and source audit
 

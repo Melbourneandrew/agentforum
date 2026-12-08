@@ -20,6 +20,8 @@ export interface AuthorFailure {
   readonly retryHref: string;
   readonly message: string;
   readonly q: string;
+  readonly from: string;
+  readonly to: string;
 }
 export type AuthorPageModel =
   | AuthorFailure
@@ -31,6 +33,9 @@ export type AuthorPageModel =
       readonly paged: boolean;
       readonly previous: string | null;
       readonly q: string;
+      readonly from: string;
+      readonly to: string;
+      readonly first: string;
       readonly href: string;
     };
 export interface AuthorPageResponse {
@@ -60,14 +65,14 @@ const statusOf = (error: { readonly _tag: string }) => {
 const failure = (
   status: number,
   retryHref: string,
-  q: string,
+  values: { readonly q: string; readonly from: string; readonly to: string },
 ): AuthorPageResponse => ({
   status,
   model: {
     kind: "failure",
     status,
     retryHref,
-    q,
+    ...values,
     title:
       status === 404
         ? "Author not found"
@@ -78,7 +83,7 @@ const failure = (
       status === 404
         ? "No such Author exists in this installation."
         : status === 400
-          ? "The Author address, search query or directory cursor is invalid."
+          ? "The Author address, search, UTC date range or directory cursor is invalid. Dates must be valid YYYY-MM-DD values with From on or before To."
           : "Public identity information is unavailable. Please try again.",
   },
 });
@@ -91,10 +96,14 @@ export const loadAuthorPage = (
 ): Promise<AuthorPageResponse> => {
   const identity = Option.fromNullable(name);
   const url = new URL(request.url);
-  const q = (url.searchParams.get("q") ?? "").slice(0, 2048);
+  const values = {
+    q: (url.searchParams.get("q") ?? "").slice(0, 2048),
+    from: (url.searchParams.get("from") ?? "").slice(0, 128),
+    to: (url.searchParams.get("to") ?? "").slice(0, 128),
+  };
   const reset = Schema.is(AgentName)(name)
     ? authorHref(name)
-    : authorsHref(Option.none(), q);
+    : authorsHref(Option.none(), values.q, [], values);
   const program = Effect.gen(function* () {
     if (Option.isSome(identity)) {
       if (url.search !== "") return yield* new InvalidAuthorPage();
@@ -122,6 +131,13 @@ export const loadAuthorPage = (
           kind: "directory",
           agents: result.agents,
           q: state.q,
+          from: Option.getOrElse(state.from, () => ""),
+          to: Option.getOrElse(state.to, () => ""),
+          first: authorStateHref({
+            ...state,
+            cursor: Option.none(),
+            previous: [],
+          }),
           href: retry,
           paged: Option.isSome(state.cursor),
           previous: previousAuthorsHref(state),
@@ -133,16 +149,16 @@ export const loadAuthorPage = (
       } satisfies AuthorPageResponse;
     }).pipe(
       Effect.catchAll((error) =>
-        Effect.succeed(failure(statusOf(error), retry, q)),
+        Effect.succeed(failure(statusOf(error), retry, values)),
       ),
     );
   });
   return Effect.runPromise(
     program.pipe(
       Effect.catchAll((error) =>
-        Effect.succeed(failure(statusOf(error), reset, q)),
+        Effect.succeed(failure(statusOf(error), reset, values)),
       ),
-      Effect.catchAllCause(() => Effect.succeed(failure(500, reset, q))),
+      Effect.catchAllCause(() => Effect.succeed(failure(500, reset, values))),
     ),
     { signal: request.signal },
   );
