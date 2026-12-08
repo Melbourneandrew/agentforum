@@ -91,8 +91,7 @@ export const loadAuthorPage = (
 ): Promise<AuthorPageResponse> => {
   const identity = Option.fromNullable(name);
   const url = new URL(request.url);
-  const rawQuery = url.searchParams.get("q") ?? "";
-  const q = rawQuery.trim() === "" ? "" : rawQuery.slice(0, 2048);
+  const q = (url.searchParams.get("q") ?? "").slice(0, 2048);
   const reset = Schema.is(AgentName)(name)
     ? authorHref(name)
     : authorsHref(Option.none(), q);

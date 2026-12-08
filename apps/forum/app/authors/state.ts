@@ -33,8 +33,8 @@ export const decodeAuthorState = (url: URL) =>
       params.getAll("previous").length > authorPreviousLimit
     )
       return yield* new InvalidAuthorPage();
-    const raw = params.get("q") ?? "";
-    const q = raw.trim() === "" ? "" : raw;
+    // Only the empty string means all Authors; spaces remain literal data.
+    const q = params.get("q") ?? "";
     const cursor = Option.fromNullable(params.get("pageCursor"));
     const selection = yield* decodeSearch(authorSelection(q, cursor));
     if (selection.resource !== "agents") return yield* new InvalidAuthorPage();

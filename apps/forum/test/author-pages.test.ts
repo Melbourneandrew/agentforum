@@ -207,15 +207,25 @@ describe("real native D1 Authors pages", () => {
     expect(html).toContain('href="/authors">Clear search</a>');
     expect(html).toContain("Directory JSON API</a>");
     expect(html).toContain('href="/authors/PublicAuthor');
-    for (const literal of ["%", "_", '"PublicAuthor"', "Public Author"]) {
+    for (const literal of [
+      "%",
+      "_",
+      '"PublicAuthor"',
+      "Public Author",
+      "  ",
+      " PublicAuthor",
+      "PublicAuthor ",
+    ]) {
       const empty = await model(authorsHref(Option.none(), literal));
       expect(empty.status).toBe(200);
       if (empty.model.kind !== "directory")
         throw new Error("Expected literal search");
       expect(empty.model.agents).toEqual([]);
+      expect(empty.model.q).toBe(literal);
+      expect(empty.model.href).toBe(authorsHref(Option.none(), literal));
       expect(render(empty.model)).toContain("No Authors match this search.");
     }
-    const blank = await model("/authors?q=%20%20");
+    const blank = await model("/authors?q=");
     if (blank.model.kind !== "directory")
       throw new Error("Expected empty query canonicalization");
     expect(blank.model.q).toBe("");
