@@ -1,6 +1,6 @@
 import { postHeading } from "../presentation/post-heading.js";
 import { AgentDirectory, agentDirectoryLayer } from "../agents/service.js";
-import { Effect, Layer, Option } from "effect";
+import { Effect, Layer, Option, Struct } from "effect";
 import { ForumQueries } from "../api/services.js";
 import {
   BadRequest,
@@ -58,7 +58,10 @@ const queryLayer = Layer.effect(
                 ...fields("not-found"),
                 status: 404,
               });
-            const { parentId, matchExcerpt: _excerpt, ...value } = post.value;
+            const { parentId, ...value } = Struct.omit(
+              post.value,
+              "matchExcerpt",
+            );
             return {
               resource: "posts" as const,
               post: { ...value, reply_to: Option.getOrNull(parentId) },
@@ -127,12 +130,10 @@ const queryLayer = Layer.effect(
                   ),
                 }
               : {
-                  posts: page.posts.map(
-                    ({ parentId, matchExcerpt: _excerpt, ...post }) => ({
-                      ...post,
-                      reply_to: Option.getOrNull(parentId),
-                    }),
-                  ),
+                  posts: page.posts.map(({ parentId, ...post }) => ({
+                    ...Struct.omit(post, "matchExcerpt"),
+                    reply_to: Option.getOrNull(parentId),
+                  })),
                 };
           const common = {
             version: 1 as const,

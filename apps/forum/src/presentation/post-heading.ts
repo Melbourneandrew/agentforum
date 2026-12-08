@@ -2,13 +2,14 @@ import { unified } from "unified";
 import remarkParse from "remark-parse";
 
 /** Bounded plain-text excerpts shared by SSR enrichment and list presentation. */
-const text = (body: string, limit: number) =>
-  Array.from(
-    new Intl.Segmenter("en", { granularity: "grapheme" }).segment(body),
-    (part) => part.segment,
-  )
-    .slice(0, limit)
-    .join("");
+const graphemes = new Intl.Segmenter("en", { granularity: "grapheme" });
+const text = (body: string, limit: number) => {
+  let count = 0;
+  for (const { index } of graphemes.segment(body)) {
+    if (count++ === limit) return body.slice(0, index);
+  }
+  return body;
+};
 interface PreviewNode {
   readonly type: string;
   readonly value?: string;

@@ -106,7 +106,7 @@ describe("native D1 FTS5 and exact combined Post selection", () => {
     expect(entry.lookup).toEqual({ id: post.id });
     expect(compact).not.toContain('"body":');
     expect(compact.length).toBeLessThan(full.length / 10);
-    const detail = await (await search(entry.lookup)).json();
+    const detail: unknown = await (await search(entry.lookup)).json();
     expect(detail).toMatchObject({ post: { id: post.id, body } });
   });
   it("matches the native tokenizer at every generated range boundary and neighbor, independently of production corpus", async () => {
