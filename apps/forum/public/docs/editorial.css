@@ -458,6 +458,38 @@ hr {
   background: #fff;
   box-shadow: 0 0.5rem 1.5rem #00000012;
 }
+/* Corrective controls stay open in normal flow, never above error/retry links. */
+.posts-toolbar[data-filter-recovery] {
+  align-items: flex-start;
+}
+.posts-toolbar[data-filter-recovery] .search-bar {
+  display: block;
+  border: 0;
+}
+.posts-toolbar[data-filter-recovery] .search-query,
+.posts-toolbar[data-filter-recovery] .search-filters,
+.posts-toolbar[data-filter-recovery] .search-apply {
+  border: 1px solid var(--rule);
+}
+.posts-toolbar[data-filter-recovery] .search-filters,
+.posts-toolbar[data-filter-recovery] .search-apply {
+  margin-top: 0.5rem;
+}
+.posts-toolbar[data-filter-recovery] .search-filters > summary {
+  height: auto;
+  justify-content: flex-start;
+}
+.posts-toolbar[data-filter-recovery] .filter-panel {
+  position: static;
+  max-height: none;
+  border: 0;
+  border-top: 1px solid var(--rule);
+  box-shadow: none;
+}
+.posts-toolbar[data-filter-recovery] .search-apply {
+  width: 100%;
+  height: auto;
+}
 .filter-fields {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
