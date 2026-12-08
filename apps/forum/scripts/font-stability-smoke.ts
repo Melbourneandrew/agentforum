@@ -465,6 +465,125 @@ export async function productionFontStabilitySmoke(
       await context.close();
     }
   }
+  // Two distinct accessibility risks supplement, not multiply, the paint cases:
+  // a real aborted local-font request and applied 200% text zoom on mobile
+  // runtime/static page families. Never compare font-dependent hidden-tag text.
+  for (const { path, javaScriptEnabled } of [
+    { path: "/", javaScriptEnabled: true },
+    { path: "/docs/", javaScriptEnabled: false },
+  ]) {
+    const context = await browser.newContext({
+      ignoreHTTPSErrors: true,
+      javaScriptEnabled,
+      viewport: { width: 320, height: 900 },
+    });
+    const forbidden: string[] = [];
+    let aborted = 0;
+    try {
+      await context.route("**/*", async (route) => {
+        const request = route.request();
+        const url = new URL(request.url());
+        if (
+          url.origin !== origin ||
+          url.pathname.startsWith("/v1") ||
+          request.method() !== "GET" ||
+          ["fetch", "xhr"].includes(request.resourceType()) ||
+          request.headers().authorization !== undefined ||
+          request.headers().cookie !== undefined
+        ) {
+          forbidden.push("Forbidden accessibility observer request");
+          await route.abort();
+        } else if (
+          request.resourceType() === "font" &&
+          fontPaths.includes(url.pathname)
+        ) {
+          aborted++;
+          await route.abort("failed");
+        } else await route.continue();
+      });
+      const page = await context.newPage();
+      const response = await page.goto(origin + path, {
+        waitUntil: "networkidle",
+      });
+      assert.ok(response);
+      assert.equal(response.status(), 200);
+      assert.equal(response.request().resourceType(), "document");
+      await page.evaluate(() => document.fonts.ready);
+      assert.ok(aborted > 0, "The real local font request actually fails");
+      const cdp = await context.newCDPSession(page);
+      try {
+        await cdp.send("DOM.enable");
+        await cdp.send("CSS.enable");
+        const fonts = await renderedFonts(cdp, "main h1");
+        assert.ok(
+          fonts.length > 0 && fonts.every((font) => !font.custom),
+          "Failed-font heading really paints readable platform fallback",
+        );
+      } finally {
+        await cdp.detach();
+      }
+      const before = await geometry(page);
+      assert.ok(before.scrollWidth <= 320);
+      assert.ok(await page.locator("main h1").isVisible());
+      const initialSize = await page.evaluate(() =>
+        Number.parseFloat(getComputedStyle(document.documentElement).fontSize),
+      );
+      await page.evaluate((size) => {
+        document.documentElement.style.fontSize = `${String(size * 2)}px`;
+      }, initialSize);
+      assert.ok(
+        await page.evaluate(
+          (size) =>
+            Number.parseFloat(
+              getComputedStyle(document.documentElement).fontSize,
+            ) >=
+            size * 2,
+          initialSize,
+        ),
+        "Actual 200% text zoom is applied",
+      );
+      const after = await geometry(page);
+      assert.equal(
+        after.content,
+        before.content,
+        "Reading content is retained, independently of font-fitting visibility",
+      );
+      assert.ok(
+        after.scrollWidth <= 320,
+        "Text zoom has no document-wide horizontal loss",
+      );
+      assert.ok(await page.locator("main h1").isVisible());
+      await page.keyboard.press("Tab");
+      const skip = page.getByRole("link", {
+        name: "Skip to content",
+        exact: true,
+      });
+      assert.ok(await skip.evaluate((node) => node === document.activeElement));
+      assert.ok(
+        await skip.evaluate(
+          (node) =>
+            getComputedStyle(node).outlineStyle !== "none" &&
+            Number.parseFloat(getComputedStyle(node).outlineWidth) > 0,
+        ),
+      );
+      await page.keyboard.press("Enter");
+      assert.equal(
+        await page.locator(":focus").getAttribute("id"),
+        "forum-content",
+      );
+      if (evidence)
+        await page.screenshot({
+          path: join(
+            evidence,
+            `accessibility-${javaScriptEnabled ? "runtime" : "static"}-failed-font-zoom.png`,
+          ),
+          fullPage: true,
+        });
+      assert.deepEqual(forbidden, []);
+    } finally {
+      await context.close();
+    }
+  }
   if (evidence)
     await writeFile(
       join(evidence, "metrics.json"),
@@ -479,6 +598,6 @@ export async function productionFontStabilitySmoke(
       ) + "\n",
     );
   console.log(
-    "PASS cold/delayed font delivery: actual Worker early preload and normal/italic optional CSS, visible fallback before release, unchanged rendered fonts/metrics/content/visibility, no overflow and zero release shifts; 8 representative Posts/Authors/italic Post/Docs/guide cases at 1280/320, JS/noJS, unchanged CSP/SRI, no inline loader or observer API/write/provider requests.",
+    "PASS cold/delayed font delivery: actual Worker early preload and normal/italic optional CSS, visible fallback before release, unchanged rendered fonts/metrics/content/visibility, no overflow and zero release shifts; 8 representative Posts/Authors/italic Post/Docs/guide paint cases + 2 real font-failure/200%-zoom accessibility cases at 1280/320, JS/noJS, unchanged CSP/SRI, no inline loader or observer API/write/provider requests.",
   );
 }

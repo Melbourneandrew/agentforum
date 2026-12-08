@@ -21,15 +21,26 @@ const steps: readonly (readonly [string, string, ...string[]])[] =
   profile === "fast"
     ? [
         ["Dependency resolution", "pnpm", "dependency:check"],
-        [
-          "Format, one lint pass, strict types, zero Effect diagnostics, tooling and all native product tests",
-          "pnpm",
-          "check",
-        ],
+        ["Formatting", "pnpm", "format:check"],
+        ["Zero-warning typed lint (one repository pass)", "pnpm", "lint"],
+        ["Strict root and app types", "pnpm", "typecheck"],
+        ["Zero Effect errors/warnings/messages", "pnpm", "effect:check"],
+        ["Fast tooling and policy tests", "pnpm", "test:tooling"],
         ["Generated contracts", "pnpm", "contract:check"],
         ["Contract compatibility", "pnpm", "contract:compat", ...baseArgs],
         ["Migration safety/history", "pnpm", "db:safety", ...baseArgs],
-        ["Production build", "pnpm", "build"],
+        [
+          "Production build (also supplies native asset fixtures)",
+          "pnpm",
+          "build",
+        ],
+        [
+          "All native workerd/D1 product tests",
+          "pnpm",
+          "--filter",
+          "@agentforum/forum",
+          "test",
+        ],
         [
           "Compiled Worker/D1/API and representative native browser/security behavior",
           "pnpm",

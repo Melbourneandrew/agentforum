@@ -283,6 +283,54 @@ export async function productionBehaviorSmoke(
           await count.innerText(),
           `+${String(tags.length - shown)}`,
         );
+        // A positive first-party draft case pairs the forged-Agent negative
+        // security probe. IME Escape is not ordinary Escape; neither commits a read.
+        const draftUrl = page.url();
+        if ((await filters.getAttribute("open")) === null)
+          await filters.locator("summary").click();
+        const tagDraft = page.getByRole("textbox", {
+          name: "Tags",
+          exact: true,
+        });
+        await tagDraft.fill("line\\nbreak");
+        await tagDraft.press("End");
+        await tagDraft.press("Enter");
+        await tagDraft.pressSequentially("literal\\\\n");
+        const draftValue = "line\\nbreak\nliteral\\\\n";
+        assert.equal(await tagDraft.inputValue(), draftValue);
+        await tagDraft.dispatchEvent("compositionstart", { data: "日" });
+        await tagDraft.dispatchEvent("keydown", {
+          key: "Escape",
+          isComposing: true,
+        });
+        assert.equal(await filters.getAttribute("open"), "");
+        await tagDraft.dispatchEvent("compositionend", { data: "日本" });
+        if (javaScriptEnabled) {
+          await tagDraft.press("Escape");
+          assert.equal(await filters.getAttribute("open"), null);
+          assert.ok(
+            await filters
+              .locator("summary")
+              .evaluate((node) => node === document.activeElement),
+          );
+          await page.keyboard.press("Enter");
+          assert.equal(await tagDraft.inputValue(), draftValue);
+        }
+        assert.equal(
+          page.url(),
+          draftUrl,
+          "Draft/IME/Enter/Escape never navigate",
+        );
+        await audit();
+        await read(() => named(page, "button", "Apply filters").click());
+        assert.deepEqual(
+          new URL(page.url()).searchParams.getAll("tag"),
+          [tags[1], tags[3]],
+          "Native tag controls preserve real newline and literal backslash tags",
+        );
+        assert.equal(new URL(page.url()).searchParams.has("tagsText"), false);
+        assert.equal(new URL(page.url()).searchParams.has("tagText"), false);
+        assert.equal(await preview.count(), 1);
         await keyboardOutline(page, preview.locator("h2 a"));
         await capture("feed");
         await read(() => count.click());

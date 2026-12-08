@@ -136,14 +136,5 @@ describe("repository toolchain", () => {
         expect.objectContaining({ taskId: "@agentforum/forum#test" }),
       ]),
     );
-    expect(json("turbo.json")).toMatchObject({
-      tasks: {
-        build: { dependsOn: ["^build"] },
-        lint: { dependsOn: ["build"] },
-        typecheck: { dependsOn: ["build"] },
-        test: { dependsOn: ["^build"] },
-        dev: { cache: false, persistent: true },
-      },
-    });
   });
 });

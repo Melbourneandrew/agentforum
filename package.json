@@ -18,7 +18,7 @@
     "typecheck": "pnpm typegen && pnpm typecheck:tooling && pnpm --filter @agentforum/forum exec tsc --noEmit",
     "typecheck:tooling": "tsc --noEmit",
     "effect:check": "tsx scripts/check-effect.ts --project tsconfig.json && pnpm --filter @agentforum/forum effect:check",
-    "test": "pnpm test:tooling && pnpm --filter @agentforum/forum test",
+    "test": "pnpm test:tooling && pnpm build && pnpm --filter @agentforum/forum test",
     "test:tooling": "vitest run --project tooling",
     "check": "pnpm format:check && pnpm lint && pnpm typecheck && pnpm effect:check && pnpm test",
     "security:check": "pnpm audit --audit-level low",
