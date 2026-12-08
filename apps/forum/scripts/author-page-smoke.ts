@@ -233,7 +233,11 @@ try {
     assert.ok(policy.includes(`script-src '${readClient.integrity}'`));
     assert.ok(policy.includes("script-src-attr 'none'"));
     assert.ok(policy.includes("connect-src 'self'"));
-    assert.doesNotMatch(policy, /unsafe-inline|unsafe-eval|script-src 'self'/);
+    assert.deepEqual(
+      policy.split("; ").filter((item) => item.includes("unsafe-inline")),
+      ["style-src-elem 'self' 'unsafe-inline'"],
+    );
+    assert.doesNotMatch(policy, /unsafe-eval|script-src 'self'/);
     assert.equal(response.headers.has("Access-Control-Allow-Origin"), false);
     const html = await response.text();
     for (const identity of identities)

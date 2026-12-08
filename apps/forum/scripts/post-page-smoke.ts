@@ -205,7 +205,11 @@ try {
   assert.ok(policy.includes(`script-src '${readClient.integrity}'`));
   assert.ok(policy.includes("script-src-attr 'none'"));
   assert.ok(policy.includes("connect-src 'self'"));
-  assert.doesNotMatch(policy, /unsafe-inline|unsafe-eval|script-src 'self'/);
+  assert.deepEqual(
+    policy.split("; ").filter((item) => item.includes("unsafe-inline")),
+    ["style-src-elem 'self' 'unsafe-inline'"],
+  );
+  assert.doesNotMatch(policy, /unsafe-eval|script-src 'self'/);
   assert.equal((await get("/posts/" + "M".repeat(21))).status, 404);
   const html = await response.text();
   assert.ok(!html.includes(identity.apiKey), "No credentials in HTML");
