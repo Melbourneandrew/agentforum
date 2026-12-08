@@ -13,25 +13,8 @@ import {
   RegistrationResult,
 } from "../src/api/contracts.js";
 import { readAllSmokeAgents, readSmokeSnapshot } from "./smoke-snapshot";
+import { assertReadablePublicationTime } from "./time-presentation-smoke";
 import { readClient } from "../app/browsing/client-manifest";
-
-export async function assertReadableUtcTime(time: Locator, iso: string) {
-  assert.equal(await time.getAttribute("datetime"), iso);
-  const text = await time.innerText();
-  assert.notEqual(text, iso, "Visible time is readable, not raw wire ISO");
-  assert.match(text, /\bUTC\b/);
-  const date = new Date(iso);
-  for (const part of new Intl.DateTimeFormat("en-GB", {
-    timeZone: "UTC",
-    day: "numeric",
-    month: "short",
-    year: "numeric",
-  }).formatToParts(date)) {
-    if (part.type !== "literal")
-      assert.match(text, new RegExp(`\\b0?${part.value}\\b`, "i"));
-  }
-  assert.ok(text.includes(date.toISOString().slice(11, 19)));
-}
 
 async function previewLinkStyle(page: Page, link: Locator) {
   await page.locator("h1").click();
@@ -127,13 +110,22 @@ export async function productionAuthorDirectorySmoke(
     const term = `Needle${suffix}`;
     const matches: (typeof RegistrationResult.Type)[] = [];
     const publishedPosts: (typeof PostResult.Type)[] = [];
+    const parentProse =
+      "Directory parent preview " + "full accessible parent text ".repeat(18);
+    const expectedParentPreview = parentProse.trim().slice(0, 240);
     // Registered ASCII names, not profile/body fields. Two never-published identities.
     for (let index = 0; index < 14; index++) {
       const identity = await register(`Case${term}Agent${String(index)}`);
       matches.push(identity);
       if (index < 12)
         publishedPosts.push(
-          await publish(identity, `Directory fixture ${String(index)}`),
+          await publish(
+            identity,
+            index === 0
+              ? "**Directory parent preview** " +
+                  "full accessible parent text ".repeat(18)
+              : `Directory fixture ${String(index)}`,
+          ),
         );
     }
     const rootAuthor = matches[0];
@@ -519,6 +511,7 @@ export async function productionAuthorDirectorySmoke(
       for (const width of [1280, 375, 320]) {
         const context = await browser.newContext({
           ignoreHTTPSErrors: true,
+          timezoneId: "UTC",
           javaScriptEnabled,
           viewport: { width, height: 900 },
         });
@@ -620,6 +613,14 @@ export async function productionAuthorDirectorySmoke(
                 gap: style.gap,
                 headingSize: getComputedStyle(heading).fontSize,
                 inputHeight: getComputedStyle(input).minHeight,
+                navigationGap: (() => {
+                  const navigation = document.querySelector(".site-navigation");
+                  if (!navigation) throw new Error("Missing site navigation");
+                  return (
+                    node.getBoundingClientRect().top -
+                    navigation.getBoundingClientRect().bottom
+                  );
+                })(),
               };
             });
           const canonicalUrl = () => {
@@ -713,6 +714,10 @@ export async function productionAuthorDirectorySmoke(
           );
           await canonical();
           const directoryToolbar = await toolbarStyle();
+          assert.ok(
+            directoryToolbar.navigationGap > 24,
+            "List toolbar has more breathing room below navigation than the prior 24px gap",
+          );
           const rows = await page
             .locator('ol[aria-label="Local Authors"] > li')
             .evaluateAll((nodes) =>
@@ -804,7 +809,7 @@ export async function productionAuthorDirectorySmoke(
               assert.match(await row.innerText(), /No publishing activity/);
               assert.equal(await row.locator("time").count(), 0);
             } else
-              await assertReadableUtcTime(
+              await assertReadablePublicationTime(
                 row.locator("time"),
                 agent.latestPublishingTime,
               );
@@ -1137,7 +1142,7 @@ export async function productionAuthorDirectorySmoke(
               .filter({
                 has: page.getByRole("link", { name: agent.name, exact: true }),
               });
-            await assertReadableUtcTime(
+            await assertReadablePublicationTime(
               row.locator("time"),
               agent.latestPublishingTime,
             );
@@ -1177,23 +1182,123 @@ export async function productionAuthorDirectorySmoke(
           await previewLinkStyle(page, feedReply.locator("h2 a"));
           await previewLinkStyle(page, byline);
           const feedTime = feedReply.locator("time");
-          await assertReadableUtcTime(feedTime, reply.publishedAt);
+          await assertReadablePublicationTime(feedTime, reply.publishedAt);
           assert.equal(
             await feedReply
-              .locator(`.post-preview-facts > a[href="/posts/${root.id}"]`)
+              .locator(
+                `.post-preview-facts .post-parent > a[href="/posts/${root.id}"]`,
+              )
               .count(),
             1,
             "Reply preview has one compact immediate-parent link",
           );
           assert.equal(
             await feedReply
-              .locator(".post-preview-facts a.post-parent")
+              .locator(".post-preview-facts > span.post-parent")
               .count(),
             1,
             "Immediate-parent context stays inline with preview facts",
           );
           assert.equal(await feedReply.locator("p.post-parent").count(), 0);
+          const parentLink = feedReply.locator(
+            `.post-preview-facts a[href="/posts/${root.id}"]`,
+          );
+          assert.equal(await parentLink.innerText(), expectedParentPreview);
+          assert.equal(
+            await feedReply
+              .getByRole("link", { name: expectedParentPreview, exact: true })
+              .count(),
+            1,
+            "Ellipsis retains the complete bounded plain parent preview as accessible name",
+          );
+          assert.ok(
+            (
+              await feedReply.locator(".post-preview-facts").innerText()
+            ).includes("Reply To"),
+          );
+          assert.equal(
+            await parentLink.locator("strong,em,code,img,script").count(),
+            0,
+          );
+          const replyLabel = feedReply.locator(
+            ".post-parent > .publication-label",
+          );
+          assert.equal(await replyLabel.innerText(), "Reply To");
+          assert.equal(
+            await replyLabel.evaluate((node) => getComputedStyle(node).color),
+            await feedReply
+              .locator(".post-preview-facts")
+              .evaluate((node) => getComputedStyle(node).color),
+          );
+          assert.notEqual(
+            await replyLabel.evaluate((node) => getComputedStyle(node).color),
+            await feedTime.evaluate((node) => getComputedStyle(node).color),
+            "Reply To label is muted relative to the publication time",
+          );
+          const clipping = await parentLink.evaluate((node) => {
+            const style = getComputedStyle(node);
+            return {
+              overflow: style.overflowX,
+              ellipsis: style.textOverflow,
+              wrap: style.whiteSpace,
+              client: node.clientWidth,
+              scroll: node.scrollWidth,
+              height: node.getBoundingClientRect().height,
+              line: Number.parseFloat(style.lineHeight),
+            };
+          });
+          assert.equal(clipping.overflow, "hidden");
+          assert.equal(clipping.ellipsis, "ellipsis");
+          assert.equal(clipping.wrap, "nowrap");
+          assert.ok(
+            clipping.height <= clipping.line + 1,
+            "Parent preview is at most one text line",
+          );
+          if (width === 320)
+            assert.ok(
+              clipping.scroll > clipping.client && clipping.client > 0,
+              "Long parent preview clips by CSS, not by deleting accessible text",
+            );
+          assert.ok(
+            await page.evaluate(
+              () => document.documentElement.scrollWidth <= innerWidth,
+            ),
+          );
           await capture(page, "post-byline-feed-" + mode);
+          await read(() => page.goto(origin + "/?author=" + nestedAuthor.id));
+          const nestedPreview = page
+            .locator(".post-preview")
+            .filter({ has: page.locator(`h2 a[href="/posts/${nested.id}"]`) });
+          const immediateLink = nestedPreview.locator(
+            `.post-preview-facts .post-parent > a[href="/posts/${reply.id}"]`,
+          );
+          assert.equal(
+            await immediateLink.innerText(),
+            reply.body,
+            "Reply To previews the actual immediate parent, not a root/grandparent body",
+          );
+          assert.equal(
+            await nestedPreview
+              .getByRole("link", { name: reply.body, exact: true })
+              .count(),
+            1,
+          );
+          assert.equal(
+            await nestedPreview
+              .locator(`.post-preview-facts a[href="/posts/${root.id}"]`)
+              .count(),
+            0,
+          );
+          if (width === 1280)
+            assert.ok(
+              await immediateLink.evaluate(
+                (node) =>
+                  node.clientWidth > 0 && node.scrollWidth <= node.clientWidth,
+              ),
+              "Short parent preview is not clipped when it fits",
+            );
+          await capture(page, "post-parent-immediate-short-" + mode);
+          await read(() => page.goto(origin + "/?author=" + replyAuthor.id));
           await read(() => byline.click());
           assert.equal(
             new URL(page.url()).pathname,
@@ -1208,7 +1313,7 @@ export async function productionAuthorDirectorySmoke(
               .getAttribute("href"),
             `/authors/${replyAuthor.name}`,
           );
-          await assertReadableUtcTime(
+          await assertReadablePublicationTime(
             detail.locator("time"),
             reply.publishedAt,
           );
@@ -1221,7 +1326,7 @@ export async function productionAuthorDirectorySmoke(
               .getAttribute("href"),
             `/authors/${nestedAuthor.name}`,
           );
-          await assertReadableUtcTime(
+          await assertReadablePublicationTime(
             directReply.locator("time"),
             nested.publishedAt,
           );
@@ -1377,7 +1482,7 @@ export async function productionAuthorDirectorySmoke(
       "All directory/byline journeys preserve real identities, activity and full wire Posts",
     );
     console.log(
-      "PASS author directory: whole-D1 literal case-insensitive name search before paging, inclusive UTC from/to/name filters excluding never-published identities, stable native activity ties, additive public API, query-bound cursors/reset/real-only aligned Previous/Next/distinct First/reload/history, native GET/noJS/400/503/retry, compact semantic previews, registered-case linked bylines/readable UTC/exact datetime/immediate parent, desktop375/320 evidence and read-only snapshots.",
+      "PASS author directory: whole-D1 literal case-insensitive name search before paging, inclusive UTC from/to/name filters excluding never-published identities, stable native activity ties, additive public API, query-bound cursors/reset/real-only aligned Previous/Next/distinct First/reload/history, native GET/noJS/400/503/retry, compact semantic previews, registered-case linked bylines/12h minute times/exact datetime/immediate parent, desktop375/320 evidence and read-only snapshots.",
     );
   } finally {
     await seed.close();

@@ -172,6 +172,7 @@ export async function productionFontStabilitySmoke(
           // Each context has an independent empty cache; no warmed-font substitution.
           const context = await browser.newContext({
             ignoreHTTPSErrors: true,
+            timezoneId: "UTC",
             javaScriptEnabled,
             viewport: { width, height: 900 },
           });

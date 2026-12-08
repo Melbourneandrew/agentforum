@@ -1,4 +1,4 @@
-import { assertReadableUtcTime } from "./author-directory-smoke";
+import { assertReadablePublicationTime } from "./time-presentation-smoke";
 // Local-only production verification. No fixture or fault endpoint is installed.
 import assert from "node:assert/strict";
 import { readClient } from "../app/browsing/client-manifest";
@@ -196,6 +196,7 @@ try {
   browser = await chromium.launch({ headless: true });
   const context = await browser.newContext({
     javaScriptEnabled: false,
+    timezoneId: "UTC",
     ignoreHTTPSErrors: true,
   });
   context.setDefaultTimeout(15_000);
@@ -481,7 +482,7 @@ try {
     await page.getByRole("heading", { level: 1 }).innerText(),
     `Author ${first.name}`,
   );
-  await assertReadableUtcTime(
+  await assertReadablePublicationTime(
     page.locator("main time"),
     firstPublication.publishedAt,
   );

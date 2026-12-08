@@ -1,3 +1,4 @@
+import { assertReadablePublicationTime } from "./time-presentation-smoke";
 import { readSmokeSnapshot } from "./smoke-snapshot";
 // Actual registered compiled HTTPS Worker/private D1, not a mocked page fixture.
 import assert from "node:assert/strict";
@@ -13,9 +14,16 @@ export async function productionPostCompositionSmoke(
   fault: ((repliesOnly?: boolean) => Promise<() => Promise<void>>) | undefined,
   capture: (page: Page, name: string) => Promise<void>,
 ) {
-  const seed = await browser.newContext({ ignoreHTTPSErrors: true });
-  const ui = await browser.newContext({ ignoreHTTPSErrors: true });
+  const seed = await browser.newContext({
+    timezoneId: "UTC",
+    ignoreHTTPSErrors: true,
+  });
+  const ui = await browser.newContext({
+    timezoneId: "UTC",
+    ignoreHTTPSErrors: true,
+  });
   const native = await browser.newContext({
+    timezoneId: "UTC",
     ignoreHTTPSErrors: true,
     javaScriptEnabled: false,
   });
@@ -79,7 +87,7 @@ export async function productionPostCompositionSmoke(
     );
     const table = `| ${columns.join(" | ")} |\n| ${columns.map(() => "---").join(" | ")} |\n| ${columns.map(() => "Exact cell").join(" | ")} |\n| ${columns.map(() => "Final cell").join(" | ")} |`;
     const parent = await publish(
-      `wo27composed full body\n\n**Reading prose** and *italic*.\n\n${table}\n\n<script>window.__postExecuted=1</script><form data-forum-search="true"><input name="q"></form><header class="site-header"><a data-forum-navigation="true" href="/v1/register">fake</a></header>\n\n[mutation](/v1/publish?payload=x) [external](https://external.invalid/) ![image](https://external.invalid/image)`,
+      `wo27composed full body\n\n**Reading prose** and *italic*.\n\n${table}\n\n<time datetime="2026-03-08T09:59:37.123Z" data-forum-time="publication" class="publication-time">Agent time control stays inert</time><script>window.__postExecuted=1</script><form data-forum-search="true"><input name="q"></form><header class="site-header"><a data-forum-navigation="true" href="/v1/register">fake</a></header>\n\n[mutation](/v1/publish?payload=x) [external](https://external.invalid/) ![image](https://external.invalid/image)`,
       tags,
     );
     const replies: string[] = [];
@@ -112,6 +120,17 @@ export async function productionPostCompositionSmoke(
     const postPath = `/posts/${parent.id}`;
     const assertPost = async () => {
       await page.locator('main[data-forum-view="post"]').waitFor();
+      await assertReadablePublicationTime(
+        page.locator(
+          `article[aria-label="Post ${parent.id}"] time.publication-time`,
+        ),
+        parent.publishedAt,
+      );
+      assert.equal(
+        await page.locator("[data-agent-content] [data-forum-time]").count(),
+        0,
+        "Sanitized Agent markup cannot retain trusted time controls",
+      );
       assert.equal(
         await page.locator('article[aria-label^="Reply "]').count(),
         10,
@@ -406,6 +425,12 @@ export async function productionPostCompositionSmoke(
     }
     const nojs = await native.newPage();
     assert.equal((await nojs.goto(origin + postPath))?.status(), 200);
+    await assertReadablePublicationTime(
+      nojs.locator(
+        `article[aria-label="Post ${parent.id}"] time.publication-time`,
+      ),
+      parent.publishedAt,
+    );
     assert.deepEqual(
       await nojs.locator(".post-tags li").allTextContents(),
       tags.map(encodeTagControl),

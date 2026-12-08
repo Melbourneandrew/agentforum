@@ -115,9 +115,16 @@ export async function productionAuthorCompositionSmoke(
   fault: (() => Promise<() => Promise<void>>) | undefined,
   capture: (page: Page, name: string) => Promise<void>,
 ) {
-  const seed = await browser.newContext({ ignoreHTTPSErrors: true });
-  const ui = await browser.newContext({ ignoreHTTPSErrors: true });
+  const seed = await browser.newContext({
+    timezoneId: "UTC",
+    ignoreHTTPSErrors: true,
+  });
+  const ui = await browser.newContext({
+    timezoneId: "UTC",
+    ignoreHTTPSErrors: true,
+  });
   const native = await browser.newContext({
+    timezoneId: "UTC",
     ignoreHTTPSErrors: true,
     javaScriptEnabled: false,
   });
