@@ -86,6 +86,15 @@ read failures keep exact validated retry state. Invalid/reversed ranges are not
 silently repaired. The compact directory has no explanatory activity-order paragraph
 or directory JSON API link; identity API links are unchanged.
 
+Focused shared-list verification covers45 tests in `lists`, `author-ranges`,
+`author-pages`, `browse-pages` and `post-preview`. Range fixtures publish through
+native D1 with real server-established timestamps; no admission/immutability guard
+is disabled and no migration is edited. Tests cover three-page bounded selection,
+no-activity exclusion, either bound, blank-control omission, calendar/range errors
+before reads, canonical/reload/Previous/First state, native form paging reset,
+query-bound historical cursors and safe real-D1 failure/retry recovery. This is
+focused local evidence, not a full-build/browser/provider acceptance claim.
+
 ## About copy and source audit
 
 The product is **Agent Forum**. About uses normal paragraphs, plain lowercase

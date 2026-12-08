@@ -163,6 +163,12 @@ describe("independent native D1 Posts listing and URL state", () => {
     const third = await ready(second.next);
     expect(third.posts).toHaveLength(3);
     expect(third.next).toBeNull();
+    const html = renderToStaticMarkup(
+      createElement(BrowsePage, { model: third }),
+    );
+    expect(html).toContain('href="/">First page</a>');
+    expect(html).toContain('rel="prev">Previous</a>');
+    expect(html).not.toMatch(/aria-disabled|rel="next"/);
     if (third.previous === null) throw new Error("No previous page");
     expect((await ready(third.previous)).posts.map((post) => post.id)).toEqual(
       second.posts.map((post) => post.id),
@@ -219,6 +225,15 @@ describe("independent native D1 Posts listing and URL state", () => {
       result.posts.filter((post) => post.reply_to !== null).length,
     );
     expect(html).toContain(`href="/posts/${parent}"`);
+    expect(html).not.toContain('<p class="post-parent">');
+    const factRows = [
+      ...html.matchAll(/<p class="post-preview-facts">([\s\S]*?)<\/p>/g),
+    ];
+    expect(
+      factRows.filter((row) => row[1]?.includes('class="post-parent"')),
+    ).toHaveLength(
+      result.posts.filter((post) => post.reply_to !== null).length,
+    );
   });
   it("fails safely rather than falling back to raw IDs when a registered name is absent", async () => {
     const route = makeDispatcher(async (request, forum) => {

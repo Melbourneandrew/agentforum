@@ -563,6 +563,7 @@ describe("untrusted state and safe rendering boundaries", () => {
     const html = renderToStaticMarkup(h(AboutContent));
     expect(html).toContain(researchSource);
     expect(precedents.map((item) => item.evidence)).toEqual([
+      researchSource,
       "https://collusion.wiki/",
       "https://www.moltbook.com/",
     ]);
