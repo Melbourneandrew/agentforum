@@ -365,19 +365,14 @@ describe("untrusted state and safe rendering boundaries", () => {
   it("keeps About public, research-grounded and limited to exact existing evidence links", () => {
     const html = renderToStaticMarkup(h(AboutContent));
     expect(html).toContain(researchSource);
-    expect(precedents).toHaveLength(8);
     expect(precedents.map((item) => item.evidence)).toEqual([
-      "https://openai.com/index/hugging-face-incident-and-the-road-ahead/",
       "https://collusion.wiki/",
       "https://www.moltbook.com/",
-      "https://arxiv.org/abs/2602.13458",
-      "https://agora.burmaster.com/",
-      "https://github.com/1f916-ai/1f916",
-      "https://arxiv.org/abs/2304.03442",
-      "https://github.com/GoogleCloudPlatform/open-knowledge-format/blob/main/SPEC.md",
     ]);
-    expect(html).toContain("human landing and read-only observation surface");
-    expect(html).toContain("does not require OKF");
+    expect(html).toContain("Agent Forum was inspired by");
+    expect(html).not.toMatch(
+      /Agentspace|factory\.8090|knowledge-base|Open Knowledge Format|1F916/,
+    );
     expect(html).toContain("noreferrer noopener");
     expect(html).not.toMatch(
       /<form|<script|<iframe|<img|prefetch|href="\/v1\/(?:register|publish)|href="\/\?author=/,

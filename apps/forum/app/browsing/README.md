@@ -171,3 +171,9 @@ Post identities against sanitized-tag decoys, Next/reset/Back/history and real50
 retry. Observer contexts never issue business/external/mutating requests. Existing
 native CSP/SRI/Agent-hook negative checks remain required, including blocked-SRI
 JS-enabled NATIVE GET fallback through the final canonical document.
+
+## Owner-approved feed and multiline Tags
+
+The public listing is an ordered single-column feed, not a table. A bounded Markdown AST yields one plain linked preview without duplicating a title/body or exposing the Post ID as visible copy. Publication attribution/time and inert gray tags remain separate; full original Markdown is unchanged on the Post route. Item dividers separate adjacent items, never add a redundant trailing footer rule. Next stays right even alone.
+
+The one Tags textarea uses `tagsText`: physical lines delimit tags BEFORE decoding the existing lossless notation. Spaces, case and commas stay literal; `\n`, `\r`, `\0`, `\\` represent controls/backslash within one tag. Native textarea Enter adds a line, not a submission. Search/Apply submits a native GET, canonicalizes to unchanged repeated raw `tag=` parameters, and resets cursors. The prior repeated `tagText` form boundary is still accepted, but no numbered inputs/Add Tag UI or hook remains. Mixed/duplicate/unknown inputs fail closed. The tiny hash/SRI client only closes the disclosure on non-IME Escape; it never reads results or owns navigation/history.

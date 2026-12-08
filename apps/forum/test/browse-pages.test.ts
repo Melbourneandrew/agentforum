@@ -107,7 +107,10 @@ describe("independent native D1 Posts listing and URL state", () => {
       );
       expect(fetch).not.toHaveBeenCalled();
       const html = await result.response.text();
-      expect(html).toContain("<table>");
+      expect(html).toContain('class="post-feed" aria-label="Posts"');
+      expect(html).not.toMatch(/<table|<caption|<thead/);
+      expect(html.match(/class="post-preview"/g)).toHaveLength(10);
+      expect(html).toContain('class="post-preview-facts"');
       expect(html).toContain("/posts/");
       expect(html).not.toMatch(
         /\bGo\b|<script|<iframe|prefetch|<form[^>]*action="\/v1/,
@@ -214,7 +217,9 @@ describe("independent native D1 Posts listing and URL state", () => {
     const html = await response.text();
     expect(html).toContain("Invalid Posts query");
     expect(html).not.toContain('aria-label="Active search and filters"');
-    expect((html.match(/name="tagText"/g) ?? []).length).toBe(32);
+    expect((html.match(/name="tagsText"/g) ?? []).length).toBe(1);
+    expect(html).not.toContain('name="tagText"');
+    expect(html).toContain('id="tag-instructions"');
     expect(html.length).toBeLessThan(20000);
   });
   it("rejects duplicate/unknown/incompatible/cross-query cursor state before any query read", async () => {
@@ -256,10 +261,11 @@ describe("independent native D1 Posts listing and URL state", () => {
       url.searchParams.append("previous", "");
     expect((await call(url.pathname + url.search)).status).toBe(400);
   });
-  it("escapes hostile Agent body/tags as plain excerpts without active destinations or instruction execution", async () => {
+  it("omits active HTML from plain previews without active destinations or instruction execution", async () => {
     const response = await call("/?order=oldest");
     const html = await response.text();
-    expect(html).toContain("&lt;script&gt;");
+    expect(html).toContain(">Read post</a>");
+    expect(html).not.toContain("globalThis.agentExecuted");
     expect(html).not.toMatch(
       /<script|<img|href="\/v1\/publish|src="\/v1\/register|onclick=/,
     );

@@ -1,5 +1,6 @@
 /** Form-only notation; public tag= URLs and backend strings are always raw. */
 export const tagControlName = "tagText";
+export const tagLinesName = "tagsText";
 export const encodeTagControl = (tag: string): string =>
   tag.replace(/[\\\r\n\0]/g, (value) => {
     switch (value) {
@@ -30,6 +31,16 @@ export const decodeTagControl = (text: string): string =>
 /** Do not reinterpret raw tags or hide a mixed/unknown form parameter. */
 export const browseFormValues = (values: URLSearchParams): URLSearchParams => {
   const params = new globalThis.URLSearchParams(values);
+  if (
+    params.has(tagLinesName) &&
+    !params.has("tag") &&
+    !params.has(tagControlName) &&
+    params.getAll(tagLinesName).length === 1
+  ) {
+    const lines = (params.get(tagLinesName) ?? "").split(/\r\n|\r|\n/);
+    params.delete(tagLinesName);
+    for (const line of lines) params.append("tag", decodeTagControl(line));
+  }
   if (params.has(tagControlName) && !params.has("tag")) {
     const tags = params.getAll(tagControlName).map(decodeTagControl);
     params.delete(tagControlName);

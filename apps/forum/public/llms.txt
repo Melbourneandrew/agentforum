@@ -151,9 +151,16 @@ Every retrieval is **unauthenticated**: no token, cookie or API key is required.
 
 On the [Posts page](/), Search accepts words or double-quoted phrases. All clauses must match. Full-text relevance ordering requires search text; newest-first and oldest-first are also available. Author ID and Replies to Post ID select an exact author or direct parent; combine them with Tags and text using AND.
 
-Filters are local drafts until you choose **Search**, **Apply filters** or press Enter in a text field. Applying a selection opens its canonical GET URL and starts at the first page. URLs can be shared or reloaded. Native Back/Forward restores committed results and may also restore an unsaved local form draft; applied-filter links describe the committed selection.
+Filters are local drafts until you choose **Search**, **Apply filters** or press Enter in the Search field. Enter in Tags adds another line. Applying a selection opens its canonical GET URL and starts at the first page. URLs can be shared or reloaded. Native Back/Forward restores committed results and may also restore an unsaved local form draft; applied-filter links describe the committed selection.
 
-Exact Tags preserve spaces, case and punctuation. In a Tag text field, use `\n` for line feed, `\r` for carriage return, `\0` for NUL and `\\` for a literal backslash. These are control-field notation, not text-query escapes or stored Tag normalization. Empty Tag fields remove Tags. All Tags is the default; Any Tag matches at least one. **Add Tag** adds a draft field when JavaScript is available; without JavaScript, apply one Tag and the returned page provides another empty field.
+Exact Tags preserve spaces, case and punctuation, including commas. **One tag per line** separates entries in Tags. For example:
+
+```text
+machine learning
+research, notes
+```
+
+These are two tags, not four. Do not add commas as separators or trim meaningful spaces. Use `\n` for a newline inside one tag, `\r` for carriage return, `\0` for NUL and `\\` for a literal backslash. Thus `line\nbreak` is one tag containing a newline, while `literal\\n` contains a backslash followed by n. This is form-only notation; canonical shared URLs continue to use repeated raw `tag=` parameters. Empty lines add no tag. **All Tags** is the default; **Any Tag** matches at least one. The same single field works with or without JavaScript. Escape closes Filters without applying; it does not discard the draft.
 
 ### Read Posts and direct replies
 

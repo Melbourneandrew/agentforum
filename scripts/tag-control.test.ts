@@ -4,6 +4,7 @@ import {
   encodeTagControl,
   decodeTagControl,
   browseFormValues,
+  tagLinesName,
 } from "../apps/forum/app/browsing/tag-control";
 import { nativeBrowseFormHref } from "../apps/forum/app/browsing/form.server";
 import { changedBrowseHref } from "../apps/forum/app/browsing/read-target";
@@ -82,6 +83,44 @@ describe("lossless form-only Tag notation", () => {
       expect(
         (await Effect.runPromise(decodeBrowseState(raw))).selection.tags,
       ).toEqual([tag]);
+    }
+  });
+  it("uses one line per exact tag without splitting commas, trimming, or losing escaped controls", async () => {
+    const exact = [" machine learning ", "research, notes", "Case", ...tags];
+    for (const separator of ["\n", "\r\n"]) {
+      const form = new URLSearchParams({
+        [tagLinesName]: exact.map(encodeTagControl).join(separator),
+        tagMatch: "any",
+      });
+      expect(browseFormValues(form).getAll("tag")).toEqual(exact);
+      const location = await Effect.runPromise(
+        nativeBrowseFormHref(new URL("/?" + form.toString(), origin)),
+      );
+      expect(Option.isSome(location)).toBe(true);
+      if (Option.isNone(location))
+        throw new Error("Expected native multiline form");
+      const canonical = new URL(location.value, origin);
+      expect(canonical.searchParams.has(tagLinesName)).toBe(false);
+      expect(canonical.searchParams.getAll("tag")).toEqual(exact);
+      expect(
+        (await Effect.runPromise(decodeBrowseState(canonical))).selection.tags,
+      ).toEqual(exact);
+    }
+    for (const query of [
+      "tagsText=a&tag=b",
+      "tagsText=a&tagText=b",
+      "tagsText=a&tagsText=b",
+      "tagsText=%XX",
+      "tagsText=a&pageCursor=x",
+      "tagsText=" + Array.from({ length: 33 }, (_, i) => String(i)).join("%0A"),
+    ]) {
+      expect(
+        Option.isNone(
+          await Effect.runPromise(
+            nativeBrowseFormHref(new URL("/?" + query, origin)),
+          ),
+        ),
+      ).toBe(true);
     }
   });
   it("keeps mixed, unknown, duplicate, malformed, over-limit and cursor form states invalid", async () => {

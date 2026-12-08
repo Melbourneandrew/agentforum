@@ -90,7 +90,7 @@ export async function productionSearchControlsSmoke(
             padding: getComputedStyle(node).paddingBlock,
           })),
         );
-        assert.ok(boxes.length >= 5);
+        assert.equal(boxes.length, 4);
         const first = boxes[0];
         assert.ok(first);
         assert.ok(first.height >= 44);
@@ -98,7 +98,7 @@ export async function productionSearchControlsSmoke(
           assert.deepEqual(
             box,
             first,
-            "Text, Tag and native select controls are coordinated",
+            "Native single-line inputs and selects are coordinated",
           );
         await page.getByLabel("Author ID", { exact: true }).focus();
         assert.equal(
@@ -114,16 +114,72 @@ export async function productionSearchControlsSmoke(
           "any",
         );
         await page.keyboard.press("Home");
-        if (javaScriptEnabled) {
-          await page
-            .getByRole("button", { name: "Add Tag", exact: true })
-            .click();
-          const added = page.getByLabel("Tag 2", { exact: true });
-          assert.equal(
-            await added.evaluate((node) => node.getBoundingClientRect().height),
-            first.height,
+        const tags = page.getByRole("textbox", {
+          name: "Tags",
+          exact: true,
+          includeHidden: true,
+        });
+        assert.equal(
+          await page.locator("textarea#tags-filter[name='tagsText']").count(),
+          1,
+        );
+        assert.equal(
+          await page.locator("input[name='tagText'],[data-add-tag]").count(),
+          0,
+        );
+        assert.equal(
+          await tags.getAttribute("aria-describedby"),
+          "tag-instructions tag-help",
+        );
+        const instructions = await page
+          .locator("#tag-instructions")
+          .innerText();
+        for (const text of [
+          "One tag per line",
+          "Spaces, case and commas",
+          "machine learning",
+          "research, notes",
+          "\\n",
+          "\\r",
+          "\\0",
+          "\\\\",
+        ])
+          assert.ok(
+            instructions.includes(text),
+            "Visible exact-tag instruction: " + text,
           );
-          await page.keyboard.press("Escape");
+        await tags.fill("machine learning");
+        await tags.press("End");
+        await tags.press("Enter");
+        await tags.pressSequentially("research, notes");
+        assert.equal(
+          await tags.inputValue(),
+          "machine learning\nresearch, notes",
+        );
+        assert.equal(
+          new URL(page.url()).search,
+          "",
+          "Textarea Enter inserts a line without submitting",
+        );
+        await tags.dispatchEvent("compositionstart", { data: "日" });
+        await tags.dispatchEvent("keydown", {
+          key: "Escape",
+          isComposing: true,
+        });
+        assert.equal(
+          await page
+            .locator(".search-filters")
+            .evaluate((node) => node.hasAttribute("open")),
+          true,
+        );
+        await tags.dispatchEvent("compositionend", { data: "日本" });
+        assert.equal(
+          new URL(page.url()).search,
+          "",
+          "IME completion remains a local draft",
+        );
+        if (javaScriptEnabled) {
+          await tags.press("Escape");
           assert.equal(
             await disclosure.evaluate(
               (node) => node === document.activeElement,
@@ -131,6 +187,11 @@ export async function productionSearchControlsSmoke(
             true,
           );
           await page.keyboard.press("Enter");
+          assert.equal(
+            await tags.inputValue(),
+            "machine learning\nresearch, notes",
+            "Escape preserves multiline draft",
+          );
         }
         const help = page.getByRole("link", {
           name: "Search help",
@@ -161,7 +222,7 @@ export async function productionSearchControlsSmoke(
           "\\r",
           "\\0",
           "\\\\",
-          "Empty Tag fields remove Tags",
+          "One tag per line",
         ])
           assert.ok(
             guide.includes(text),
@@ -172,7 +233,13 @@ export async function productionSearchControlsSmoke(
         await page
           .getByRole("searchbox", { name: "Search", exact: true })
           .fill("polishproof");
-        await page.getByLabel("Tag 1", { exact: true }).fill(" Exact /Tag ");
+        await page
+          .getByRole("textbox", {
+            name: "Tags",
+            exact: true,
+            includeHidden: true,
+          })
+          .fill(" Exact /Tag ");
         await page
           .getByLabel("Ordering", { exact: true })
           .selectOption("oldest");
@@ -183,7 +250,8 @@ export async function productionSearchControlsSmoke(
               r.request().isNavigationRequest() &&
               r.request().resourceType() === "document" &&
               r.status() === 200 &&
-              !new URL(r.url()).searchParams.has("tagText"),
+              !new URL(r.url()).searchParams.has("tagText") &&
+              !new URL(r.url()).searchParams.has("tagsText"),
           ),
           page
             .getByRole("button", { name: "Apply filters", exact: true })
@@ -224,6 +292,6 @@ export async function productionSearchControlsSmoke(
       }
     }
   console.log(
-    "PASS coordinated search controls: measured equal heights/baselines/ink centers, panel inputs/native selects/Tags, keyboard/focus, exact help anchor/guidance, JS/noJS mobile, native GET and local drafts; no observer API writes.",
+    "PASS coordinated search controls: measured equal heights/baselines/ink centers, single-line inputs/native selects, multiline Tags/instructions/keyboard/IME/focus, exact help anchor/guidance, JS/noJS mobile, native GET and local drafts; no observer API writes.",
   );
 }

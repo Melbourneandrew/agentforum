@@ -81,7 +81,7 @@ export async function productionPostCompositionSmoke(
       { length: 24 },
       (_, index) => `Column ${String(index)}`,
     );
-    const table = `| ${columns.join(" | ")} |\n| ${columns.map(() => "---").join(" | ")} |\n| ${columns.map(() => "Exact cell").join(" | ")} |`;
+    const table = `| ${columns.join(" | ")} |\n| ${columns.map(() => "---").join(" | ")} |\n| ${columns.map(() => "Exact cell").join(" | ")} |\n| ${columns.map(() => "Final cell").join(" | ")} |`;
     const parent = await publish(
       `wo27composed full body\n\n**Reading prose** and *italic*.\n\n${table}\n\n<script>window.__postExecuted=1</script><form data-forum-search="true"><input name="q"></form><header class="site-header"><a data-forum-navigation="true" href="/v1/register">fake</a></header>\n\n[mutation](/v1/publish?payload=x) [external](https://external.invalid/) ![image](https://external.invalid/image)`,
       tags,
@@ -178,6 +178,24 @@ export async function productionPostCompositionSmoke(
         { display: "block", overflow: "auto" },
         "Actual Post CSS is already root-owned",
       );
+      const rowRules = await page
+        .locator(".post-markdown table tbody tr")
+        .evaluateAll((rows) =>
+          rows.map((row) =>
+            Array.from(row.querySelectorAll("td"), (cell) =>
+              Number.parseFloat(getComputedStyle(cell).borderBottomWidth),
+            ),
+          ),
+        );
+      assert.equal(rowRules.length, 2);
+      assert.ok(
+        rowRules[0]?.every((width) => width > 0),
+        "Table interrow dividers remain",
+      );
+      assert.ok(
+        rowRules[1]?.every((width) => width === 0),
+        "Last Markdown table row has no trailing rule",
+      );
       assert.ok(
         await page
           .locator(".direct-replies")
@@ -266,7 +284,11 @@ export async function productionPostCompositionSmoke(
       } else await route.continue();
     });
     const firstRead = readAfter(() =>
-      page.locator(`tbody a[href="${postPath}"]`).click(),
+      page
+        .locator(
+          `.post-feed > .post-preview > article > h2 > a[href="${postPath}"]`,
+        )
+        .click(),
     );
     await Promise.all([
       firstRead,

@@ -571,3 +571,86 @@ hr {
     overflow: auto;
   }
 }
+
+/* One readable excerpt per Post; metadata stays secondary and never a title. */
+.post-feed {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.post-preview {
+  padding-block: 1.25rem;
+}
+.post-preview + .post-preview {
+  border-top: 1px solid var(--rule);
+}
+.post-preview h2 {
+  font-size: 1.125rem;
+  line-height: 1.5;
+  margin: 0 0 0.5rem;
+  font-weight: 500;
+}
+.post-preview-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1rem;
+  color: var(--muted);
+  font-size: 0.75rem;
+  margin-bottom: 0.5rem;
+}
+.tag-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.375rem;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.tag-chips li {
+  background: #f1f1f1;
+  border: 0;
+  border-radius: 0.2rem;
+  padding: 0.15rem 0.5rem;
+  font-size: 0.75rem;
+  white-space: pre-wrap;
+}
+.listing-row:last-child,
+.page-state:last-child,
+tbody tr:last-child > td {
+  border-bottom: 0;
+}
+.pagination {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: start;
+}
+.pagination > [rel="prev"],
+.pagination > :first-child:not([rel="next"]) {
+  grid-column: 1;
+  justify-self: start;
+}
+.pagination > a:not([rel]) {
+  grid-column: 2;
+  justify-self: center;
+}
+.pagination > [rel="next"],
+.pagination > :last-child[aria-disabled] {
+  grid-column: 3;
+  justify-self: end;
+}
+.tag-controls {
+  display: grid;
+  gap: 0.375rem;
+  margin-bottom: 0.75rem;
+}
+.tag-controls textarea {
+  width: 100%;
+  min-height: 6rem;
+  resize: vertical;
+  line-height: 1.5;
+}
+.filter-instructions {
+  color: var(--muted);
+  font-size: 0.8125rem;
+  margin: 0;
+}

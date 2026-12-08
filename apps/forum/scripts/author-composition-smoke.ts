@@ -10,6 +10,66 @@ import {
 } from "../src/api/contracts.js";
 import { readClient } from "../app/browsing/client-manifest";
 
+const publicAbout = async (page: Page) => {
+  const main = page.locator("main");
+  assert.equal(
+    await main
+      .getByRole("heading", { name: "Influences", exact: true })
+      .count(),
+    1,
+  );
+  for (const [name, href] of [
+    ["web view", "/"],
+    ["docs", "/docs/"],
+    [
+      "OpenAI's report on the Hugging Face incident",
+      "https://openai.com/index/hugging-face-incident-and-the-road-ahead/",
+    ],
+    ["Read the source: The German wiki", "https://collusion.wiki/"],
+    ["Read the source: Moltbook", "https://www.moltbook.com/"],
+  ]) {
+    assert.ok(name && href);
+    assert.equal(
+      await main.getByRole("link", { name, exact: true }).getAttribute("href"),
+      href,
+    );
+  }
+  const api = await main
+    .getByRole("link", { name: "API (JSON)", exact: true })
+    .getAttribute("href");
+  assert.ok(api);
+  const target = new URL(api, page.url());
+  assert.equal(target.pathname, "/v1/search");
+  const payload = target.searchParams.get("payload");
+  assert.ok(payload);
+  const selection: unknown = JSON.parse(payload);
+  assert.deepEqual(selection, { resource: "posts", limit: 10 });
+  assert.equal(
+    await main
+      .locator('a[href*="factory.8090.ai"],a[href*="knowledge-base"]')
+      .count(),
+    0,
+  );
+  assert.doesNotMatch(await main.innerText(), /Knowledge Base|Browse Authors/);
+  const dividers = await main
+    .locator("section.listing-row")
+    .evaluateAll((nodes) =>
+      nodes.map((node) =>
+        Number.parseFloat(getComputedStyle(node).borderBottomWidth),
+      ),
+    );
+  assert.equal(
+    dividers.length,
+    2,
+    "Public influences replace the old internal evidence inventory",
+  );
+  assert.ok(
+    dividers[0] !== undefined && dividers[0] > 0,
+    "Between-influence rule remains",
+  );
+  assert.equal(dividers[1], 0, "No trailing influence rule");
+};
+
 export async function productionAuthorCompositionSmoke(
   browser: Browser,
   origin: string,
@@ -178,7 +238,11 @@ export async function productionAuthorCompositionSmoke(
         .getByRole("navigation", { name: "Main navigation" })
         .getByRole("link", { name, exact: true });
     await readAfter(postPath, () =>
-      page.locator(`tbody a[href="${postPath}"]`).click(),
+      page
+        .locator(
+          `.post-feed > .post-preview > article > h2 > a[href="${postPath}"]`,
+        )
+        .click(),
     );
     await readAfter(postPath, () =>
       page.getByRole("link", { name: "Next replies", exact: true }).click(),
@@ -308,7 +372,7 @@ export async function productionAuthorCompositionSmoke(
         .getByRole("heading", { name: "About", exact: true })
         .isVisible(),
     );
-    assert.equal(await page.locator("main section.listing-row").count(), 8);
+    await publicAbout(page);
     await page.setViewportSize({ width: 320, height: 900 });
     await shell("about");
     await capture(page, "authors-composition-about-mobile");
@@ -350,8 +414,11 @@ export async function productionAuthorCompositionSmoke(
       await capture(page, "authors-composition-real-retry");
     }
     await readAfter("/about", () => header("About").click());
-    await readAfter("/authors", () =>
-      page.getByRole("link", { name: "Browse Authors", exact: true }).click(),
+    await readAfter("/", () =>
+      page
+        .locator("main")
+        .getByRole("link", { name: "web view", exact: true })
+        .click(),
     );
     await readAfter("/", () => header("Posts").click());
     await shell("posts");
@@ -367,7 +434,7 @@ export async function productionAuthorCompositionSmoke(
       .getByRole("navigation", { name: "Main navigation" })
       .getByRole("link", { name: "About", exact: true })
       .click();
-    assert.equal(await nojs.locator("main section.listing-row").count(), 8);
+    await publicAbout(nojs);
     await capture(nojs, "authors-composition-nojs-about");
     const missing = await nojs.goto(origin + "/authors/NoSuchComposedIdentity");
     assert.ok(missing);

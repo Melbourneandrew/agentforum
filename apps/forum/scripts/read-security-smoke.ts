@@ -39,7 +39,12 @@ export async function productionReadSecuritySmoke(
         `script-src '${readClient.integrity}'`,
       ),
     );
-    assert.equal(await page.locator("tbody tr").count(), 10);
+    assert.equal(
+      await page
+        .locator('ol.post-feed[aria-label="Posts"] > li.post-preview')
+        .count(),
+      10,
+    );
     assert.equal(await page.locator("script").count(), 1);
     assert.equal(
       await page.locator("script").getAttribute("integrity"),
@@ -136,19 +141,28 @@ export async function productionReadSecuritySmoke(
       const form = document.createElement("form");
       form.dataset.forumSearch = "true";
       form.innerHTML =
-        '<input name="q" value="forged"><button type="button" data-add-tag>Add Tag</button><div data-tag-controls></div>';
+        '<details class="search-filters" open><summary>Forged filters</summary><label for="forged-tags">Forged Tags</label><textarea id="forged-tags" name="tagsText">one\ntwo</textarea></details>';
       container.append(form);
       document.querySelector("main")?.append(container);
-      form.querySelector("button")?.click();
       form
-        .querySelector("input")
+        .querySelector("textarea")
+        ?.dispatchEvent(
+          new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
+        );
+      form
+        .querySelector("textarea")
         ?.dispatchEvent(new Event("input", { bubbles: true }));
     });
     assert.equal(
       await page
-        .locator("[data-agent-content] [data-tag-controls] input")
-        .count(),
-      0,
+        .locator("[data-agent-content] details")
+        .evaluate((node) => node.hasAttribute("open")),
+      true,
+      "Forged Agent disclosure never receives first-party Escape handling",
+    );
+    assert.equal(
+      await page.getByLabel("Forged Tags", { exact: true }).inputValue(),
+      "one\ntwo",
     );
     assert.deepEqual(attempts, []);
     await capture?.(page, "native-csp-safe-drafts");
@@ -180,7 +194,12 @@ export async function productionReadSecuritySmoke(
     ]);
     assert.equal(result.request().resourceType(), "document");
     assert.match(await result.text(), /wo26orchard/);
-    assert.equal(await fallback.locator("tbody tr").count(), 10);
+    assert.equal(
+      await fallback
+        .locator('ol.post-feed[aria-label="Posts"] > li.post-preview')
+        .count(),
+      10,
+    );
     assert.equal(new URL(fallback.url()).searchParams.has("tagText"), false);
     await capture?.(fallback, "native-sri-fallback");
     console.log(
