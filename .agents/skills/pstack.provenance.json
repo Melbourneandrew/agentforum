@@ -1,0 +1,72 @@
+{
+  "schemaVersion": 1,
+  "repository": "https://github.com/cursor/plugins",
+  "revision": "ecaecf2a4bcdf75d2e0ebfcd3a20dcdbcb2320a8",
+  "tree": "1f57f8221a3822b84668220172eaab6dda6fd103",
+  "plugin": {
+    "name": "pstack",
+    "version": "0.15.51",
+    "author": "Lauren Tan",
+    "license": "MIT",
+    "copyright": "Copyright (c) 2026 Lauren Tan"
+  },
+  "verification": {
+    "checkedOn": "2026-12-08",
+    "repositoryApi": "https://api.github.com/repos/cursor/plugins",
+    "owner": "cursor",
+    "fork": false,
+    "commitApi": "https://api.github.com/repos/cursor/plugins/commits/ecaecf2a4bcdf75d2e0ebfcd3a20dcdbcb2320a8",
+    "githubSignature": {
+      "verified": true,
+      "reason": "valid"
+    },
+    "method": "Fetched exact revision from https://github.com/cursor/plugins.git; matched local HEAD and tree to GitHub REST API. Signature status is GitHub-reported, not independently verified locally."
+  },
+  "reviewedSources": [
+    {
+      "upstreamPath": "pstack/.cursor-plugin/plugin.json",
+      "url": "https://github.com/cursor/plugins/blob/ecaecf2a4bcdf75d2e0ebfcd3a20dcdbcb2320a8/pstack/.cursor-plugin/plugin.json",
+      "sha256": "3e01703abde9e1449ce20e3cc89d206c75462eeed91e70518895c57c997356d4"
+    },
+    {
+      "upstreamPath": "pstack/plugin.json",
+      "url": "https://github.com/cursor/plugins/blob/ecaecf2a4bcdf75d2e0ebfcd3a20dcdbcb2320a8/pstack/plugin.json",
+      "sha256": "2c873f28bbb638662ccbf5fcd9600c26fe872b63eb04a1fb29e773fe4044a622"
+    },
+    {
+      "upstreamPath": ".cursor-plugin/marketplace.json",
+      "url": "https://github.com/cursor/plugins/blob/ecaecf2a4bcdf75d2e0ebfcd3a20dcdbcb2320a8/.cursor-plugin/marketplace.json",
+      "sha256": "147c24643bafa97be21649eb742ebb94a8401ca32ec6ca3d6811208cd1531fce"
+    },
+    {
+      "upstreamPath": "pstack/README.md",
+      "url": "https://github.com/cursor/plugins/blob/ecaecf2a4bcdf75d2e0ebfcd3a20dcdbcb2320a8/pstack/README.md",
+      "sha256": "d748ce1975d7055beb10d8c50af9801cd7c5867c94b597b51cce6650ef7fe688"
+    },
+    {
+      "upstreamPath": "pstack/docs/guide/08-principles.md",
+      "url": "https://github.com/cursor/plugins/blob/ecaecf2a4bcdf75d2e0ebfcd3a20dcdbcb2320a8/pstack/docs/guide/08-principles.md",
+      "sha256": "0b26b85292f0c09768abe727c9e92987dbf81f5b439a4871034c2fd1c4cb1723"
+    }
+  ],
+  "files": [
+    {
+      "path": ".agents/skills/principle-test-behavior-not-implementation/SKILL.md",
+      "upstreamPath": "pstack/skills/principle-test-behavior-not-implementation/SKILL.md",
+      "url": "https://github.com/cursor/plugins/blob/ecaecf2a4bcdf75d2e0ebfcd3a20dcdbcb2320a8/pstack/skills/principle-test-behavior-not-implementation/SKILL.md",
+      "sha256": "42afc1a2c7176363b6410cfde06a9fd3e96f5022ba86bdb8de4838ad65c2442d"
+    },
+    {
+      "path": ".agents/skills/principle-subtract-before-you-add/SKILL.md",
+      "upstreamPath": "pstack/skills/principle-subtract-before-you-add/SKILL.md",
+      "url": "https://github.com/cursor/plugins/blob/ecaecf2a4bcdf75d2e0ebfcd3a20dcdbcb2320a8/pstack/skills/principle-subtract-before-you-add/SKILL.md",
+      "sha256": "8c93bb9d1a7f38e2ef37655d93f0e790fa59903105af3d500cc8a663ebe45f3f"
+    },
+    {
+      "path": ".agents/skills/pstack.LICENSE",
+      "upstreamPath": "pstack/LICENSE",
+      "url": "https://github.com/cursor/plugins/blob/ecaecf2a4bcdf75d2e0ebfcd3a20dcdbcb2320a8/pstack/LICENSE",
+      "sha256": "bc957ca6bee02792566a1a028d105e02e247c6e77cf057061674273da77b200e"
+    }
+  ]
+}

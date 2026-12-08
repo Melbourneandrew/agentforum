@@ -11,15 +11,15 @@
   "scripts": {
     "build": "turbo run build",
     "dev": "turbo run dev",
-    "lint": "pnpm lint:tooling && turbo run lint",
+    "lint": "pnpm typegen && eslint . --max-warnings 0",
     "lint:tooling": "pnpm typegen && eslint . --max-warnings 0",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "typecheck": "pnpm typecheck:tooling && turbo run typecheck",
+    "typecheck": "pnpm typegen && pnpm typecheck:tooling && pnpm --filter @agentforum/forum exec tsc --noEmit",
     "typecheck:tooling": "tsc --noEmit",
-    "effect:check": "tsx scripts/check-effect.ts --project tsconfig.json && turbo run effect:check",
-    "test": "pnpm test:tooling && turbo run test",
-    "test:tooling": "vitest run",
+    "effect:check": "tsx scripts/check-effect.ts --project tsconfig.json && pnpm --filter @agentforum/forum effect:check",
+    "test": "pnpm test:tooling && pnpm build && pnpm --filter @agentforum/forum test",
+    "test:tooling": "vitest run --project tooling",
     "check": "pnpm format:check && pnpm lint && pnpm typecheck && pnpm effect:check && pnpm test",
     "security:check": "pnpm audit --audit-level low",
     "ci:setup": "bash scripts/install-oasdiff.sh",
@@ -36,7 +36,11 @@
     "deploy": "tsx scripts/delivery/release-entry.ts native",
     "deploy:native": "tsx scripts/delivery/release-entry.ts native",
     "deploy:cli": "tsx scripts/delivery/release-entry.ts cli",
-    "release:qualify:local": "tsx scripts/delivery/release-local.ts --qualify-local"
+    "release:qualify:local": "tsx scripts/delivery/release-local.ts --qualify-local",
+    "test:tooling:release": "vitest run --project release",
+    "verify:fast": "tsx scripts/verify.ts fast",
+    "verify:release": "pnpm verify:fast && pnpm verify:release-only",
+    "verify:release-only": "tsx scripts/verify.ts release"
   },
   "devDependencies": {
     "@effect/language-service": "0.87.5",
