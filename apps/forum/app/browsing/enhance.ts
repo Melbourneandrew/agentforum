@@ -1,3 +1,4 @@
+import { fitTagPreviews } from "./tag-preview";
 import { enhancePublicationTimes } from "./local-time";
 
 /** Draft controls and trusted local-time text only; every read/navigation stays native. */
@@ -17,6 +18,7 @@ export function installReadEnhancement(browser: Window) {
     form.getAttribute("action") !== "/"
   )
     return () => undefined;
+  const stopFitting = main ? fitTagPreviews(main) : () => undefined;
   const disclosure = form.querySelector<HTMLDetailsElement>(
     "details.search-filters",
   );
@@ -33,6 +35,7 @@ export function installReadEnhancement(browser: Window) {
   };
   form.addEventListener("keydown", escape);
   return () => {
+    stopFitting();
     form.removeEventListener("keydown", escape);
   };
 }

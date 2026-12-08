@@ -200,7 +200,7 @@ describe("public Docs orientation and font delivery (in-memory outputs)", () => 
     expect(css).not.toMatch(/font-display: swap|fonts-pending|document\.fonts/);
     expect(css).toContain('font-family: "Libre Franklin", Arial, sans-serif;');
     expect(css).toMatch(
-      /\[data-forum-view="about"\] h1,\s*\[data-forum-view="docs"\] h1\s*\{\s*font-size: 1\.5rem;/,
+      /main > h1,\s*main > article > h1,\s*\[data-forum-view="docs"\] h1\s*\{\s*font-size: 1\.5rem;/,
     );
     for (const font of [
       "libre-franklin-variable.ttf",
