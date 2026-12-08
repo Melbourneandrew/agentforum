@@ -48,6 +48,7 @@ const model = (url: URL): BrowseModel => {
       {
         id: "AAAAAAAAAAAAAAAAAAAAA",
         authorId: "BBBBBBBBBBBBBBBBBBBBB",
+        authorName: "BrowserFixture",
         reply_to: null,
         body: `Result ${controls.q || "initial"}`,
         tags: [],

@@ -393,7 +393,6 @@ describe("untrusted state and safe failure classification", () => {
     const good = await Effect.runPromise(observed.search(input));
     const context: PageContext = {
       origin,
-      authorNames: () => Effect.succeed(new Map<string, string>()),
       authorNames: observed.authorNames,
       runtime: observed.runtime,
       search: (selection) =>
