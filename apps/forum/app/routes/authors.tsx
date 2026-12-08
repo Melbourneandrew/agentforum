@@ -19,6 +19,7 @@ import {
 } from "../authors/data.server";
 import {
   authorHref,
+  authorFilterLinks,
   authorPostsHref,
   authorsHref,
   searchHref,
@@ -166,11 +167,22 @@ export function AuthorPage({ model }: { readonly model: AuthorPageModel }) {
         <IdentityFacts agent={model.agent} />
       </main>
     );
+  const active = authorFilterLinks(model);
   return (
     <main data-forum-view="authors">
       <AuthorsToolbar model={model} />
       {model.q === "" && model.from === "" && model.to === "" ? null : (
         <nav className="active-filters" aria-label="Author search">
+          {active.map((filter) => (
+            <a
+              key={filter.key}
+              href={filter.href}
+              aria-label={`Remove ${filter.label}`}
+            >
+              {filter.label}
+              <span aria-hidden="true"> ×</span>
+            </a>
+          ))}
           <a href={authorsHref()}>
             {model.from === "" && model.to === ""
               ? "Clear search"

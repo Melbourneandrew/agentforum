@@ -79,14 +79,17 @@ are preserved by composition, not a second stylesheet implementation.
 
 Authors use `decodeSearch` for date validation and fingerprint-bound current and
 historical cursors before D1 reads. Valid date bounds persist in canonical, shared,
-reload, next/previous/first and retry URLs. Native form submission carries only
+reload, next/previous/first and retry URLs. Applied name/from/to chips each remove
+one control through a canonical native URL while preserving the others and
+resetting paging/history, including corrective removal of an invalid bound.
+Native form submission carries only
 query/date controls, resetting all cursor/history state. Corrective400 responses
 keep draft values and open date filters with safe validation guidance; expected
 read failures keep exact validated retry state. Invalid/reversed ranges are not
 silently repaired. The compact directory has no explanatory activity-order paragraph
 or directory JSON API link; identity API links are unchanged.
 
-Focused shared-list verification covers45 tests in `lists`, `author-ranges`,
+Focused shared-list verification covers46 tests in `lists`, `author-ranges`,
 `author-pages`, `browse-pages` and `post-preview`. Range fixtures publish through
 native D1 with real server-established timestamps; no admission/immutability guard
 is disabled and no migration is edited. Tests cover three-page bounded selection,

@@ -10,7 +10,7 @@ import {
   type AuthorPageResponse,
   loadAuthorPage,
 } from "../app/authors/data.server";
-import { authorsHref } from "../app/authors/links";
+import { authorFilterLinks, authorsHref } from "../app/authors/links";
 import { authorStateHref, decodeAuthorState } from "../app/authors/state";
 import { AuthorPage, loader as authorsLoader } from "../app/routes/authors";
 import { makeForumStore } from "../src/database/store.js";
@@ -208,6 +208,43 @@ describe("native Authors latest-activity UTC range controls", () => {
     expect(form).toContain('name="q"');
     expect(form).toContain('name="from"');
     expect(form).toContain('name="to"');
+  });
+  it("removes one applied control through a canonical native URL while preserving the other filters and resetting history", async () => {
+    const first = await ready(firstHref);
+    if (first.next === null) throw new Error("Expected paged filters");
+    const second = await ready(first.next);
+    const links = authorFilterLinks(second);
+    expect(links.map((link) => link.key)).toEqual(["q", "from", "to"]);
+    const html = render(second);
+    for (const link of links) {
+      expect(html).toContain(
+        `href="${link.href.replaceAll("&", "&amp;")}" aria-label="Remove ${link.label}"`,
+      );
+      const url = new URL(link.href, origin);
+      expect(url.searchParams.has(link.key)).toBe(false);
+      expect(url.searchParams.has("pageCursor")).toBe(false);
+      expect(url.searchParams.has("previous")).toBe(false);
+      for (const [key, value] of [
+        ["q", second.q],
+        ["from", second.from],
+        ["to", second.to],
+      ] as const)
+        if (key !== link.key) expect(url.searchParams.get(key)).toBe(value);
+      const recovered = await ready(link.href);
+      expect(recovered.paged).toBe(false);
+      expect(recovered.href).toBe(link.href);
+    }
+    const invalid = await read(
+      "/authors?q=RangeAuthor&from=2026-02-29&to=9999-12-31",
+    );
+    if (invalid.model.kind !== "failure")
+      throw new Error("Expected corrective failure");
+    const removeInvalidFrom = authorFilterLinks(invalid.model).find(
+      (link) => link.key === "from",
+    );
+    if (removeInvalidFrom === undefined)
+      throw new Error("Missing corrective range link");
+    expect((await read(removeInvalidFrom.href)).status).toBe(200);
   });
   it("supports either bound, omits blank HTML dates, and keeps empty/single-page controls accurate", async () => {
     const fromOnly = await ready(`/authors?from=${range.from}&q=RangeAuthor00`);

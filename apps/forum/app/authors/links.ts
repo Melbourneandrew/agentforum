@@ -34,3 +34,38 @@ export const searchHref = (
         readonly q?: string;
       },
 ) => `/v1/search?payload=${encodeURIComponent(JSON.stringify(selection))}`;
+
+/** Removing one applied control preserves the others and resets cursor/history. */
+export const authorFilterLinks = (values: {
+  readonly q: string;
+  readonly from: string;
+  readonly to: string;
+}) => [
+  ...(values.q === ""
+    ? []
+    : [
+        {
+          key: "q",
+          label: `Name: ${values.q}`,
+          href: authorsHref(Option.none(), "", [], values),
+        },
+      ]),
+  ...(values.from === ""
+    ? []
+    : [
+        {
+          key: "from",
+          label: `From (UTC): ${values.from}`,
+          href: authorsHref(Option.none(), values.q, [], { to: values.to }),
+        },
+      ]),
+  ...(values.to === ""
+    ? []
+    : [
+        {
+          key: "to",
+          label: `To (UTC): ${values.to}`,
+          href: authorsHref(Option.none(), values.q, [], { from: values.from }),
+        },
+      ]),
+];
