@@ -113,7 +113,7 @@ export const makeQueryStore = (db: D1Database) => {
               Effect.flatMap((bytes) =>
                 Effect.try({
                   try: () =>
-                    new TextDecoder("utf-8", { fatal: true })
+                    new TextDecoder("utf-8", { fatal: true, ignoreBOM: true })
                       .decode(bytes, { stream: true })
                       .slice(0, 4096),
                   catch: () => new StorageFailure(),

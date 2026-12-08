@@ -319,6 +319,7 @@ describe("native Authors latest-activity UTC range controls", () => {
     expect(bad.model.kind).toBe("failure");
     const html = await bad.response.text();
     expect(html).toContain('action="/authors" method="get"');
+    expect(html).toContain('data-filter-recovery="true"');
     expect(html).toContain('<details class="search-filters" open="">');
     expect(html).toContain('value="2026-12-09"');
     expect(html).toContain('value="2026-12-08"');

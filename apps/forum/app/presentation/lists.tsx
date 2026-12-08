@@ -19,7 +19,10 @@ export function ListToolbar({
   readonly filtersOpen?: boolean;
 }) {
   return (
-    <div className="posts-toolbar">
+    <div
+      className="posts-toolbar"
+      data-filter-recovery={filtersOpen ? "true" : undefined}
+    >
       <h1>{title}</h1>
       <form
         className="search-form"

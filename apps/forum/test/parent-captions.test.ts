@@ -153,4 +153,23 @@ describe("bounded server-owned immediate-parent captions", () => {
       expect(postPreview(prefix)).not.toBe("Read post");
     }
   });
+  it("preserves a leading BOM at the exact source-preview boundary", async () => {
+    const body = "\uFEFF" + " ".repeat(4095) + "Actual context";
+    const post = await Effect.runPromise(
+      store.publish({
+        authorId: author,
+        body,
+        tags: [],
+        parentId: Option.none(),
+      }),
+    );
+    const result = await Effect.runPromise(
+      makeQueryStore(env.DB).parentBodies([post.id]),
+    );
+    const prefix = result.get(post.id);
+    expect(prefix).toBe(body.slice(0, 4096));
+    if (prefix === undefined) throw new Error("Missing native BOM prefix");
+    expect(postPreview(prefix)).toBe(postPreview(body));
+    expect(postPreview(prefix)).toBe("Read post");
+  });
 });
