@@ -92,7 +92,11 @@ export async function productionTagSmoke(
           assert.equal(new URL(page.url()).searchParams.has("tagText"), false);
           assert.equal(
             await page
-              .getByRole("textbox", { name: "Tags", exact: true })
+              .getByRole("textbox", {
+                name: "Tags",
+                exact: true,
+                includeHidden: true,
+              })
               .inputValue(),
             encodeTagControl(draftTag),
           );
@@ -144,7 +148,11 @@ export async function productionTagSmoke(
         await page.locator(".search-filters > summary").click();
         const multiline = tags.map(encodeTagControl).join("\n");
         await page
-          .getByRole("textbox", { name: "Tags", exact: true })
+          .getByRole("textbox", {
+            name: "Tags",
+            exact: true,
+            includeHidden: true,
+          })
           .fill(multiline);
         assert.equal(
           await page.locator("textarea[name='tagsText']").count(),
@@ -169,7 +177,11 @@ export async function productionTagSmoke(
         assert.equal(new URL(page.url()).searchParams.has("tagsText"), false);
         assert.equal(
           await page
-            .getByRole("textbox", { name: "Tags", exact: true })
+            .getByRole("textbox", {
+              name: "Tags",
+              exact: true,
+              includeHidden: true,
+            })
             .inputValue(),
           multiline,
         );
@@ -212,7 +224,11 @@ export async function productionTagSmoke(
           const edited = tags[(index + 1) % tags.length];
           assert.ok(edited !== undefined);
           await page
-            .getByRole("textbox", { name: "Tags", exact: true })
+            .getByRole("textbox", {
+              name: "Tags",
+              exact: true,
+              includeHidden: true,
+            })
             .fill(encodeTagControl(edited));
           await apply();
           await check(edited, true);
@@ -310,7 +326,11 @@ export async function productionTagSmoke(
             );
             assert.equal(
               await page
-                .getByRole("textbox", { name: "Tags", exact: true })
+                .getByRole("textbox", {
+                  name: "Tags",
+                  exact: true,
+                  includeHidden: true,
+                })
                 .inputValue(),
               encodeTagControl(tag),
             );

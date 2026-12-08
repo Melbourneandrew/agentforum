@@ -319,7 +319,11 @@ export async function productionBrowseSmoke(
           if (javaScriptEnabled && width === 1280) {
             await page.locator(".search-filters > summary").click();
             await page
-              .getByRole("textbox", { name: "Tags", exact: true })
+              .getByRole("textbox", {
+                name: "Tags",
+                exact: true,
+                includeHidden: true,
+              })
               .fill("local-only-draft\nsecond-draft");
             await search.dispatchEvent("keydown", {
               key: "Escape",
@@ -330,7 +334,11 @@ export async function productionBrowseSmoke(
               "",
             );
             await page
-              .getByRole("textbox", { name: "Tags", exact: true })
+              .getByRole("textbox", {
+                name: "Tags",
+                exact: true,
+                includeHidden: true,
+              })
               .fill("");
             await search.press("Escape");
             assert.equal(
@@ -425,7 +433,11 @@ export async function productionBrowseSmoke(
           await page.locator(".search-filters > summary").click();
           await page.getByLabel("Author ID", { exact: true }).fill(identity.id);
           await page
-            .getByRole("textbox", { name: "Tags", exact: true })
+            .getByRole("textbox", {
+              name: "Tags",
+              exact: true,
+              includeHidden: true,
+            })
             .fill(" Exact /Tag ");
           await page
             .getByLabel("Ordering", { exact: true })

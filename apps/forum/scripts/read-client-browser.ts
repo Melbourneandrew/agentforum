@@ -168,7 +168,11 @@ try {
         exact: true,
       });
       const disclosure = page.locator(".search-filters > summary");
-      const tags = page.getByRole("textbox", { name: "Tags", exact: true });
+      const tags = page.getByRole("textbox", {
+        name: "Tags",
+        exact: true,
+        includeHidden: true,
+      });
       await disclosure.click();
       const exactTags = [" Exact /Tag ", "research, notes", "a\n\r\0b", "\\n"];
       const draft = exactTags.map(encodeTagControl).join("\n");

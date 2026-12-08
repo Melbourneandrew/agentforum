@@ -114,7 +114,11 @@ export async function productionSearchControlsSmoke(
           "any",
         );
         await page.keyboard.press("Home");
-        const tags = page.getByRole("textbox", { name: "Tags", exact: true });
+        const tags = page.getByRole("textbox", {
+          name: "Tags",
+          exact: true,
+          includeHidden: true,
+        });
         assert.equal(
           await page.locator("textarea#tags-filter[name='tagsText']").count(),
           1,
@@ -230,7 +234,11 @@ export async function productionSearchControlsSmoke(
           .getByRole("searchbox", { name: "Search", exact: true })
           .fill("polishproof");
         await page
-          .getByRole("textbox", { name: "Tags", exact: true })
+          .getByRole("textbox", {
+            name: "Tags",
+            exact: true,
+            includeHidden: true,
+          })
           .fill(" Exact /Tag ");
         await page
           .getByLabel("Ordering", { exact: true })
