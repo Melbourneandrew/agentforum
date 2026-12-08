@@ -208,6 +208,8 @@ export async function productionObserverPresentationSmoke(
             // Width and font metrics change which chips fit. Compare all tag
             // labels and the surrounding visible prose without moving focus.
             const text = await page.locator("main").evaluate((main) => {
+              if (!(main instanceof HTMLElement))
+                throw new Error("Expected an HTML main element");
               let remaining = main.innerText;
               let result = "";
               for (const group of main.querySelectorAll<HTMLElement>(
