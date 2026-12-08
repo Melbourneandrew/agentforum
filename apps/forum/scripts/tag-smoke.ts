@@ -91,7 +91,9 @@ export async function productionTagSmoke(
           ]);
           assert.equal(new URL(page.url()).searchParams.has("tagText"), false);
           assert.equal(
-            await page.getByLabel("Tags", { exact: true }).inputValue(),
+            await page
+              .getByRole("textbox", { name: "Tags", exact: true })
+              .inputValue(),
             encodeTagControl(draftTag),
           );
           assert.equal(
@@ -141,7 +143,9 @@ export async function productionTagSmoke(
         });
         await page.locator(".search-filters > summary").click();
         const multiline = tags.map(encodeTagControl).join("\n");
-        await page.getByLabel("Tags", { exact: true }).fill(multiline);
+        await page
+          .getByRole("textbox", { name: "Tags", exact: true })
+          .fill(multiline);
         assert.equal(
           await page.locator("textarea[name='tagsText']").count(),
           1,
@@ -164,7 +168,9 @@ export async function productionTagSmoke(
         );
         assert.equal(new URL(page.url()).searchParams.has("tagsText"), false);
         assert.equal(
-          await page.getByLabel("Tags", { exact: true }).inputValue(),
+          await page
+            .getByRole("textbox", { name: "Tags", exact: true })
+            .inputValue(),
           multiline,
         );
         assert.deepEqual(
@@ -206,7 +212,7 @@ export async function productionTagSmoke(
           const edited = tags[(index + 1) % tags.length];
           assert.ok(edited !== undefined);
           await page
-            .getByLabel("Tags", { exact: true })
+            .getByRole("textbox", { name: "Tags", exact: true })
             .fill(encodeTagControl(edited));
           await apply();
           await check(edited, true);
@@ -303,7 +309,9 @@ export async function productionTagSmoke(
               503,
             );
             assert.equal(
-              await page.getByLabel("Tags", { exact: true }).inputValue(),
+              await page
+                .getByRole("textbox", { name: "Tags", exact: true })
+                .inputValue(),
               encodeTagControl(tag),
             );
             assert.deepEqual(new URL(page.url()).searchParams.getAll("tag"), [

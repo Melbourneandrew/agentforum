@@ -319,7 +319,7 @@ export async function productionBrowseSmoke(
           if (javaScriptEnabled && width === 1280) {
             await page.locator(".search-filters > summary").click();
             await page
-              .getByLabel("Tags", { exact: true })
+              .getByRole("textbox", { name: "Tags", exact: true })
               .fill("local-only-draft\nsecond-draft");
             await search.dispatchEvent("keydown", {
               key: "Escape",
@@ -329,7 +329,9 @@ export async function productionBrowseSmoke(
               await page.locator(".search-filters").getAttribute("open"),
               "",
             );
-            await page.getByLabel("Tags", { exact: true }).fill("");
+            await page
+              .getByRole("textbox", { name: "Tags", exact: true })
+              .fill("");
             await search.press("Escape");
             assert.equal(
               await page.locator(".search-filters").getAttribute("open"),
@@ -422,7 +424,9 @@ export async function productionBrowseSmoke(
           );
           await page.locator(".search-filters > summary").click();
           await page.getByLabel("Author ID", { exact: true }).fill(identity.id);
-          await page.getByLabel("Tags", { exact: true }).fill(" Exact /Tag ");
+          await page
+            .getByRole("textbox", { name: "Tags", exact: true })
+            .fill(" Exact /Tag ");
           await page
             .getByLabel("Ordering", { exact: true })
             .selectOption("oldest");
