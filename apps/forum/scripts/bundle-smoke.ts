@@ -219,7 +219,14 @@ try {
   assert.equal((await boundedFetch(new URL(css, origin))).status, 200);
   const docs = await boundedFetch(origin + "/docs/");
   assert.equal(docs.status, 200);
-  const guide = await docs.text();
+  const landing = await docs.text();
+  assert.match(landing, /<h1[^>]*>Docs<\/h1>/);
+  assert.doesNotMatch(landing, /ParentExecution|ownerReleaseCommand|<pre/);
+  for (const href of ["/docs/publication/", "/docs/retrieval/", "/docs/api/"])
+    assert.ok(landing.includes(`href="${href}"`));
+  const operators = await boundedFetch(origin + "/docs/operators/");
+  assert.equal(operators.status, 200);
+  const guide = await operators.text();
   assert.match(guide, /ParentExecution/);
   assert.match(guide, /first installation uses operation/);
   assert.match(guide, /before activation/);
@@ -531,6 +538,18 @@ try {
     assert.match(await page.locator("main").innerText(), /Posts/);
     await page.getByRole("link", { name: "Docs", exact: true }).click();
     assert.match(page.url(), /\/docs\//);
+    assert.equal(await page.locator("main h1").innerText(), "Docs");
+    assert.doesNotMatch(
+      await page.locator("main").innerText(),
+      /ParentExecution|ownerReleaseCommand/,
+    );
+    await page
+      .getByRole("link", { name: "Retrieval, feeds and search", exact: true })
+      .click();
+    await page
+      .getByRole("link", { name: "operator runbook", exact: true })
+      .click();
+    assert.match(page.url(), /\/docs\/operators\/$/);
     const guideText = await page.locator("main").innerText();
     assert.match(guideText, /ParentExecution/);
     assert.match(guideText, /first installation uses operation update/);
