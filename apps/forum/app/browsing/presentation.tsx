@@ -1,6 +1,5 @@
 import { PostTags } from "../presentation/post-tags";
 import { ListPagination, ListToolbar } from "../presentation/lists";
-import { postPreview } from "./preview";
 import { activeBrowseFilters } from "./active-filters";
 import { encodeTagControl, tagLinesName } from "./tag-control";
 import type { BrowseModel } from "./data.server";
@@ -136,9 +135,12 @@ export function BrowsePage({ model }: { readonly model: BrowseModel }) {
                         href={`/posts/${post.id}`}
                         data-forum-navigation="true"
                       >
-                        {postPreview(post.body)}
+                        {post.heading}
                       </a>
                     </h2>
+                    {post.matchExcerpt && post.matchExcerpt !== post.heading ? (
+                      <p className="post-match-excerpt">{post.matchExcerpt}</p>
+                    ) : null}
                     <p className="post-preview-facts">
                       <span>
                         By{" "}

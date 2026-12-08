@@ -21,6 +21,7 @@ import {
   decodeRegister,
   readBearer,
 } from "./transport.js";
+import { summaryMediaType } from "./contracts.js";
 import { decodeSearch } from "./query.js";
 export { Api } from "./definition.js";
 export { problemResponse } from "./problems.js";
@@ -166,6 +167,8 @@ export const apiHandler = (
         ),
         Effect.map((result) =>
           HttpServerResponse.unsafeJson(result, {
+            contentType:
+              "summaries" in result ? summaryMediaType : "application/json",
             headers: {
               "Cache-Control": "no-store, private",
               "X-Request-Id": correlationId,

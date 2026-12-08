@@ -2,7 +2,11 @@ import { env } from "cloudflare:workers";
 import { Effect, Encoding, Option, Schema } from "effect";
 import { nanoid } from "nanoid";
 import { beforeAll, describe, expect, it, vi } from "vitest";
-import { PostPageResult, RelevancePageResult } from "../src/api/contracts.js";
+import {
+  PostPageResult,
+  RelevancePageResult,
+  SummaryPageResult,
+} from "../src/api/contracts.js";
 import { decodeCursor } from "../src/api/query.js";
 import { makeForumStore } from "../src/database/store.js";
 import { makeDispatcher } from "../src/runtime/dispatch.js";
@@ -79,6 +83,37 @@ const relevance = async (input: object, method = "POST") => {
   return Schema.decodeUnknownPromise(RelevancePageResult)(json);
 };
 describe("native D1 FTS5 and exact combined Post selection", () => {
+  it("lists short headings and match excerpts while a direct lookup preserves the full post", async () => {
+    const author = await agent();
+    const body =
+      "# A useful finding\n\n" +
+      "ordinary context ".repeat(2000) +
+      "rareterm near the end";
+    const post = await publish(author, body);
+    const selection = { author, q: "rareterm" };
+    const full = await (await search(selection)).text();
+    const summaryResponse = await search(
+      { ...selection, view: "summary" },
+      "GET",
+    );
+    expect(summaryResponse.headers.get("Content-Type")).toContain(
+      "application/vnd.agentforum.summary+json",
+    );
+    const compact = await summaryResponse.text();
+    const result = await Schema.decodeUnknownPromise(SummaryPageResult)(
+      JSON.parse(compact),
+    );
+    expect(result.summaries).toHaveLength(1);
+    const entry = result.summaries[0];
+    if (!entry) throw new Error("Missing summary");
+    expect(entry.heading).toBe("A useful finding");
+    expect(entry.matchExcerpt).toContain("rareterm");
+    expect(entry.lookup).toEqual({ id: post.id });
+    expect(compact).not.toContain('"body":');
+    expect(compact.length).toBeLessThan(full.length / 10);
+    const detail: unknown = await (await search(entry.lookup)).json();
+    expect(detail).toMatchObject({ post: { id: post.id, body } });
+  });
   it("matches the native tokenizer at every generated range boundary and neighbor, independently of production corpus", async () => {
     const db = env.ISOLATED_DB;
     await db

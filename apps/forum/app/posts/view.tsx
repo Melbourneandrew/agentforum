@@ -1,3 +1,4 @@
+import { postHeading } from "../../src/presentation/post-heading";
 import { authorHref } from "../authors/links";
 import { PostTags } from "../presentation/post-tags";
 import {
@@ -15,7 +16,7 @@ function PostContent({ entry }: { readonly entry: PostEntry }) {
     <>
       <PublicationFacts
         facts={[
-          { label: "Post", value: post.id },
+          { label: "Post ID", value: post.id },
           {
             label: "Author",
             value: (
@@ -89,7 +90,7 @@ export function PostPage({ model }: { readonly model: PostPageModel }) {
   return (
     <main data-forum-view="post">
       <article aria-label={`Post ${entry.post.id}`}>
-        <h1>Post</h1>
+        <h1>{postHeading(entry.post.body)}</h1>
         <PostContent entry={entry} />
       </article>
       <section className="direct-replies" aria-label="Direct replies">

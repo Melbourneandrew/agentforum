@@ -87,6 +87,7 @@ const CursorToken = Schema.String.pipe(
 const optional = <A, I, R>(schema: Schema.Schema<A, I, R>) =>
   Schema.optionalWith(schema, { as: "Option", exact: true });
 const PostSearch = Schema.Struct({
+  view: Schema.optional(Schema.Literal("summary")),
   resource: Schema.optionalWith(Schema.Literal("posts"), {
     default: () => "posts",
     exact: true,

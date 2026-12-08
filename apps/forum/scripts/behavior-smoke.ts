@@ -82,7 +82,7 @@ export async function productionBehaviorSmoke(
     const term = `Behavior${crypto.randomUUID().replaceAll("-", "").slice(0, 8)}`;
     const heading =
       `${term} actual parent ${"plain accessible parent words ".repeat(12)}`.trim();
-    const parentCaption = heading.slice(0, 240);
+    const parentCaption = heading.split(" ").slice(0, 15).join(" ") + "…";
     const tags = [
       "Case, space",
       "line\nbreak",
@@ -335,6 +335,10 @@ export async function productionBehaviorSmoke(
         await capture("feed");
         await read(() => count.click());
         const root = article(post.id);
+        assert.equal(
+          await root.locator(":scope > h1").innerText(),
+          parentCaption,
+        );
         assert.equal(await named(root, "heading", heading).count(), 1);
         assert.equal(await root.locator("em").innerText(), "italic");
 
