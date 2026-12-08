@@ -9,12 +9,14 @@ if (process.argv.length !== 3 || (profile !== "fast" && profile !== "release"))
   throw new Error(
     "Use verify.ts fast|release; pnpm verify:release runs both profiles.",
   );
+const requestedBase = process.env.CONTRACT_BASE;
 const baseline =
-  process.env.CONTRACT_BASE ||
-  execFileSync("git", ["rev-parse", "--verify", "HEAD^"], {
-    encoding: "utf8",
-  }).trim();
-const baseArgs = baseline ? [baseline] : [];
+  requestedBase === undefined || requestedBase === ""
+    ? execFileSync("git", ["rev-parse", "--verify", "HEAD^"], {
+        encoding: "utf8",
+      }).trim()
+    : requestedBase;
+const baseArgs = [baseline];
 const steps: readonly (readonly [string, string, ...string[]])[] =
   profile === "fast"
     ? [
