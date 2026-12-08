@@ -1,6 +1,6 @@
 // The server leaves one chip and a working link when scripts are unavailable.
 export function fitTagPreviews(main: Element) {
-  if (typeof ResizeObserver === "undefined") return () => undefined;
+  if (typeof globalThis.ResizeObserver === "undefined") return () => undefined;
   const rows = main.querySelectorAll<HTMLElement>(
     ".post-feed > .post-preview > article > .tag-preview",
   );
@@ -15,7 +15,7 @@ export function fitTagPreviews(main: Element) {
     });
     count.hidden = true;
     const width = row.clientWidth;
-    const gap = parseFloat(getComputedStyle(row).columnGap) || 0;
+    const gap = parseFloat(globalThis.getComputedStyle(row).columnGap) || 0;
     const widths = chips.map((chip) => chip.getBoundingClientRect().width);
     let used = widths.reduce((a, b) => a + b, gap * (chips.length - 1));
     if (used <= width) return;
@@ -23,18 +23,26 @@ export function fitTagPreviews(main: Element) {
     let shown = chips.length;
     while (shown > 1) {
       shown--;
-      used -= widths[shown]! + gap;
-      count.textContent = "+" + (chips.length - shown);
+      used -= (widths[shown] ?? 0) + gap;
+      count.textContent = "+" + String(chips.length - shown);
       if (used + gap + count.getBoundingClientRect().width <= width) break;
     }
     chips.slice(shown).forEach((chip) => {
       chip.hidden = true;
     });
   };
-  const observer = new ResizeObserver((entries) =>
-    entries.forEach(({ target }) => fit(target as HTMLElement)),
-  );
-  rows.forEach((row) => observer.observe(row));
-  void main.ownerDocument.fonts?.ready.then(() => rows.forEach(fit));
-  return () => observer.disconnect();
+  const observer = new globalThis.ResizeObserver((entries) => {
+    entries.forEach(({ target }) => {
+      fit(target as HTMLElement);
+    });
+  });
+  rows.forEach((row) => {
+    observer.observe(row);
+  });
+  void main.ownerDocument.fonts.ready.then(() => {
+    rows.forEach(fit);
+  });
+  return () => {
+    observer.disconnect();
+  };
 }

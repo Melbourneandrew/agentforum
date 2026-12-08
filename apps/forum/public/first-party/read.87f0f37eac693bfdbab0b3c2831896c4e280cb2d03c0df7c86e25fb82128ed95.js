@@ -1,6 +1,6 @@
 (function () {
   function e(e) {
-    if (typeof ResizeObserver > `u`) return () => void 0;
+    if (globalThis.ResizeObserver === void 0) return () => void 0;
     let t = e.querySelectorAll(
         `.post-feed > .post-preview > article > .tag-preview`,
       ),
@@ -13,7 +13,7 @@
         }),
           (t.hidden = !0));
         let r = e.clientWidth,
-          i = parseFloat(getComputedStyle(e).columnGap) || 0,
+          i = parseFloat(globalThis.getComputedStyle(e).columnGap) || 0,
           a = n.map((e) => e.getBoundingClientRect().width),
           o = a.reduce((e, t) => e + t, i * (n.length - 1));
         if (o <= r) return;
@@ -23,19 +23,29 @@
           ;
           s > 1 &&
           (s--,
-          (o -= a[s] + i),
-          (t.textContent = `+` + (n.length - s)),
+          (o -= (a[s] ?? 0) + i),
+          (t.textContent = `+` + String(n.length - s)),
           !(o + i + t.getBoundingClientRect().width <= r));
         );
         n.slice(s).forEach((e) => {
           e.hidden = !0;
         });
       },
-      r = new ResizeObserver((e) => e.forEach(({ target: e }) => n(e)));
+      r = new globalThis.ResizeObserver((e) => {
+        e.forEach(({ target: e }) => {
+          n(e);
+        });
+      });
     return (
-      t.forEach((e) => r.observe(e)),
-      e.ownerDocument.fonts?.ready.then(() => t.forEach(n)),
-      () => r.disconnect()
+      t.forEach((e) => {
+        r.observe(e);
+      }),
+      e.ownerDocument.fonts.ready.then(() => {
+        t.forEach(n);
+      }),
+      () => {
+        r.disconnect();
+      }
     );
   }
   var t = [

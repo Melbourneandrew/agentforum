@@ -21,7 +21,7 @@ export function PostTags({
         <a
           className="tag-count"
           href={href}
-          aria-label={`View all ${tags.length} tags on this post`}
+          aria-label={`View all ${String(tags.length)} tags on this post`}
         >
           +{tags.length - 1}
         </a>
