@@ -205,7 +205,29 @@ export async function productionObserverPresentationSmoke(
                 0,
               );
             }
-            const text = await page.locator("main").innerText();
+            // Width and font metrics change which chips fit. Compare all tag
+            // labels and the surrounding visible prose without moving focus.
+            const text = await page.locator("main").evaluate((main) => {
+              if (!(main instanceof HTMLElement))
+                throw new Error("Expected an HTML main element");
+              let remaining = main.innerText;
+              let result = "";
+              for (const group of main.querySelectorAll<HTMLElement>(
+                ".post-tags",
+              )) {
+                const visible = group.innerText;
+                const offset = remaining.indexOf(visible);
+                if (!visible || offset < 0)
+                  throw new Error("Missing rendered tag group");
+                const labels = Array.from(
+                  group.querySelectorAll(".tag-chips > li"),
+                  (chip) => chip.textContent,
+                );
+                result += remaining.slice(0, offset) + JSON.stringify(labels);
+                remaining = remaining.slice(offset + visible.length);
+              }
+              return result + remaining;
+            });
             assert.ok(text.trim().length > 0, "Readable nonempty real content");
             if (mode === "loaded") originalText = text;
             else
