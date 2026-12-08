@@ -1,3 +1,4 @@
+import { formatPublicationTime } from "./publication-time";
 import type { ReactNode } from "react";
 
 export type ForumView = "Posts" | "Authors" | "About" | "Docs";
@@ -161,17 +162,16 @@ export function PaginationLinks({
   );
 }
 
-/** Exact wire timestamp remains machine-readable; the visible label is always UTC. */
+/** Server-owned display text only; exact wire datetime survives local-time enhancement. */
 export function PublicationTime({ value }: { readonly value: string }) {
-  const readable = new Intl.DateTimeFormat("en-GB", {
-    day: "2-digit",
-    month: "short",
-    year: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-    second: "2-digit",
-    hourCycle: "h23",
-    timeZone: "UTC",
-  }).format(new Date(value));
-  return <time dateTime={value}>{readable} UTC</time>;
+  const readable = formatPublicationTime(value);
+  return (
+    <time
+      className="publication-time"
+      dateTime={value}
+      data-forum-time={readable === null ? undefined : "publication"}
+    >
+      {readable ?? "Publication time unavailable"}
+    </time>
+  );
 }
