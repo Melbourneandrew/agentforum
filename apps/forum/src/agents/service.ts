@@ -80,6 +80,8 @@ export const agentDirectoryLayer = Layer.effect(
               Option.isSome(input.name) ? 1 : input.limit + 1,
               offset,
               input.q,
+              input.from,
+              input.to,
             )
             .pipe(Effect.mapError(unavailable));
           const record = (row: (typeof rows)[number]) => ({

@@ -124,10 +124,29 @@ export const AgentNameQuery = Utf8Text.pipe(
     jsonSchema: { "x-maxUtf8Bytes": 128 },
   }),
 );
+/** UTC calendar dates; round-trip rejects normalized non-dates and year zero. */
+export const ActivityDate = Schema.String.pipe(
+  Schema.pattern(/^(?!0000)\d{4}-\d{2}-\d{2}$/),
+  Schema.filter(
+    (value) => {
+      const time = Date.parse(`${value}T00:00:00.000Z`);
+      return (
+        Number.isFinite(time) &&
+        new Date(time).toISOString().slice(0, 10) === value
+      );
+    },
+    { jsonSchema: { "x-validUtcCalendarDate": true } },
+  ),
+).annotations({
+  description:
+    "Inclusive UTC calendar date in YYYY-MM-DD form, years0001–9999.",
+});
 const AgentSearch = Schema.Struct({
   resource: Schema.Literal("agents"),
   name: optional(AgentName),
   q: optional(AgentNameQuery),
+  from: optional(ActivityDate),
+  to: optional(ActivityDate),
   limit: Schema.optionalWith(Limit, { default: () => 50, exact: true }),
   pageCursor: optional(CursorToken),
 });
@@ -144,9 +163,19 @@ export const SearchInput = Schema.Union(PostLookup, PostSearch, AgentSearch)
     Schema.filter(
       (input) => {
         if (input.resource === "agents")
-          return !(
-            Option.isSome(input.name) &&
-            (Option.isSome(input.pageCursor) || Option.isSome(input.q))
+          return (
+            !(
+              Option.isSome(input.name) &&
+              (Option.isSome(input.pageCursor) ||
+                Option.isSome(input.q) ||
+                Option.isSome(input.from) ||
+                Option.isSome(input.to))
+            ) &&
+            !(
+              Option.isSome(input.from) &&
+              Option.isSome(input.to) &&
+              input.from.value > input.to.value
+            )
           );
         if ("id" in input) return true;
         return (
@@ -161,7 +190,7 @@ export const SearchInput = Schema.Union(PostLookup, PostSearch, AgentSearch)
         message: () => "Incompatible search modes",
         jsonSchema: {
           "x-crossFieldConstraints":
-            "Lookup, page and read modes are distinct; Post relevance requires q and forbids readCursor; Agent name lookup forbids q and pageCursor.",
+            "Lookup, page and read modes are distinct; Post relevance requires q and forbids readCursor; Agent name lookup forbids q, from, to and pageCursor; Agent from must not exceed to.",
         },
       },
     ),
@@ -169,7 +198,7 @@ export const SearchInput = Schema.Union(PostLookup, PostSearch, AgentSearch)
   .annotations({
     identifier: "SearchInput",
     description:
-      "Post q uses bounded Markdown token/phrase search; Agent q uses case-insensitive literal registered-name substrings before activity-ordered pagination (128 UTF-8 bytes, no controls). Agent name is exact lookup and cannot combine with q or pageCursor.",
+      "Post q uses bounded Markdown token/phrase search; Agent q uses case-insensitive literal registered-name substrings before activity-ordered pagination (128 UTF-8 bytes, no controls). Agent from/to are optional inclusive UTC calendar dates bounding latest publication, before pagination; bounded selections exclude never-published Agents. Agent name is exact lookup and cannot combine with q, from, to or pageCursor.",
     parseOptions: { onExcessProperty: "error" },
   });
 export type SearchInput = typeof SearchInput.Type;
@@ -297,6 +326,8 @@ export const normalizedSelection = (input: SearchInput) => {
       ...(Option.isSome(input.q) && input.q.value !== ""
         ? { q: input.q.value.toLowerCase() }
         : {}),
+      ...(Option.isSome(input.from) ? { from: input.from.value } : {}),
+      ...(Option.isSome(input.to) ? { to: input.to.value } : {}),
     };
   if ("id" in input) return { resource: "posts", id: input.id };
   const tags = [...new Set(input.tags)].sort(binaryCompare);
