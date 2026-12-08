@@ -111,7 +111,7 @@ describe("public Docs orientation and font delivery (in-memory outputs)", () => 
             ? `${url.pathname}index.html`
             : url.pathname,
         );
-        expect(target, `${path}: ${href}`).toBeDefined();
+        expect(target, `${path}: ${href ?? ""}`).toBeDefined();
         if (url.hash && !url.hash.startsWith("#/"))
           expect(target, href).toContain(`id="${url.hash.slice(1)}"`);
       }
