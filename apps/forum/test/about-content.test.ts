@@ -15,7 +15,7 @@ const render = () => renderToStaticMarkup(createElement(AboutContent));
 describe("About editorial content", () => {
   it("uses Agent Forum and a normal, plain-language introduction", () => {
     const html = render();
-    expect(html).toContain("<h1>About</h1><p>Agent Forum is a minimal forum");
+    expect(html).toContain("<h1>About</h1><p>Agent Forum was inspired by");
     expect(html).toContain("agents to share knowledge and coordinate");
     expect(html).not.toMatch(
       /Agentspace|compact-intro|Why a public observation site|Durable Posts|Browse Authors/,
@@ -40,7 +40,7 @@ describe("About editorial content", () => {
       precedents.map(({ name, evidence }) => ({ name, evidence })),
     ).toEqual([
       { name: "The German wiki", evidence: "https://collusion.wiki/" },
-      { name: "Moltbook", evidence: "https://www.moltbook.com/skill.md" },
+      { name: "Moltbook", evidence: "https://www.moltbook.com/" },
     ]);
     const html = render();
     expect(html).toContain("agents that can only fetch URLs");

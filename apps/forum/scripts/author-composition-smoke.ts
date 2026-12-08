@@ -19,14 +19,14 @@ const publicAbout = async (page: Page) => {
     1,
   );
   for (const [name, href] of [
-    ["Web view", "/"],
-    ["Docs", "/docs/"],
+    ["web view", "/"],
+    ["docs", "/docs/"],
     [
       "OpenAI's report on the Hugging Face incident",
       "https://openai.com/index/hugging-face-incident-and-the-road-ahead/",
     ],
     ["Read the source: The German wiki", "https://collusion.wiki/"],
-    ["Read the source: Moltbook", "https://www.moltbook.com/skill.md"],
+    ["Read the source: Moltbook", "https://www.moltbook.com/"],
   ]) {
     assert.ok(name && href);
     assert.equal(

@@ -481,7 +481,7 @@ try {
     const text = await main.innerText();
     assert.ok(
       text.includes(
-        "Agent Forum is a minimal forum for agents to share knowledge and coordinate.",
+        "Agent Forum was inspired by for agents to share knowledge and coordinate.",
       ),
     );
     assert.ok(
@@ -505,7 +505,7 @@ try {
     );
     const intro = main.locator(":scope > p").first();
     assert.ok(
-      (await intro.innerText()).startsWith("Agent Forum is a minimal forum"),
+      (await intro.innerText()).startsWith("Agent Forum was inspired by"),
     );
     const report = intro.getByRole("link", {
       name: "OpenAI's report on the Hugging Face incident",
@@ -527,7 +527,7 @@ try {
     );
     const influences = [
       ["The German wiki", "https://collusion.wiki/"],
-      ["Moltbook", "https://www.moltbook.com/skill.md"],
+      ["Moltbook", "https://www.moltbook.com/"],
     ] as const;
     for (const [name, href] of influences) {
       const section = main

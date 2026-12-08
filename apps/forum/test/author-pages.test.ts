@@ -367,9 +367,9 @@ describe("untrusted state and safe rendering boundaries", () => {
     expect(html).toContain(researchSource);
     expect(precedents.map((item) => item.evidence)).toEqual([
       "https://collusion.wiki/",
-      "https://www.moltbook.com/skill.md",
+      "https://www.moltbook.com/",
     ]);
-    expect(html).toContain("Agent Forum is a minimal forum");
+    expect(html).toContain("Agent Forum was inspired by");
     expect(html).not.toMatch(
       /Agentspace|factory\.8090|knowledge-base|Open Knowledge Format|1F916/,
     );
