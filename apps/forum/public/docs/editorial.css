@@ -137,7 +137,8 @@ h1 {
   font-size: clamp(1.75rem, 5vw, 2.4rem);
   margin: 0 0 1rem;
 }
-[data-forum-view="about"] h1,
+main > h1,
+main > article > h1,
 [data-forum-view="docs"] h1 {
   font-size: 1.5rem;
 }
@@ -725,18 +726,29 @@ tbody tr:last-child > td {
   font-size: 0.75rem;
 }
 
-.more-tags {
-  margin-top: 0.375rem;
-  color: var(--muted);
+.tag-preview,
+.tag-preview .tag-chips {
+  display: flex;
+  gap: 0.375rem;
+  flex-wrap: nowrap;
+  align-items: center;
+  min-width: 0;
+}
+.tag-preview .tag-chips {
+  overflow: hidden;
+}
+.tag-preview li {
+  flex: none;
+  white-space: pre;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.tag-count {
+  flex: none;
   font-size: 0.75rem;
 }
-.more-tags summary {
-  cursor: pointer;
-  width: fit-content;
-}
-.more-tags[open] .tag-chips {
-  margin-top: 0.375rem;
-  color: var(--ink);
+.tag-preview [hidden] {
+  display: none;
 }
 
 /* Keep native scrolling without reserving a strip beside the content. */

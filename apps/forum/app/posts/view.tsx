@@ -32,7 +32,6 @@ function PostContent({ entry }: { readonly entry: PostEntry }) {
             label: "Published",
             value: <PublicationTime value={post.publishedAt} />,
           },
-          { label: "Order", value: post.publicationOrder },
         ]}
       />
       {post.reply_to === null ? null : (

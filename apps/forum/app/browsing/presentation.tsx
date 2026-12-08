@@ -168,7 +168,7 @@ export function BrowsePage({ model }: { readonly model: BrowseModel }) {
                         </span>
                       )}
                     </p>
-                    <PostTags tags={post.tags} />
+                    <PostTags tags={post.tags} href={`/posts/${post.id}`} />
                   </article>
                 </li>
               ))}

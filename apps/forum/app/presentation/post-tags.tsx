@@ -1,36 +1,30 @@
 import { encodeTagControl } from "../browsing/tag-control";
 
-const previewCount = 4;
-
-function TagList({
+export function PostTags({
   tags,
-  label,
+  href,
 }: {
   readonly tags: readonly string[];
-  readonly label: string;
+  readonly href?: string;
 }) {
+  if (!tags.length) return null;
   return (
-    <ul className="tag-chips" aria-label={label}>
-      {tags.map((tag) => (
-        <li key={tag}>{encodeTagControl(tag)}</li>
-      ))}
-    </ul>
-  );
-}
-
-export function PostTags({ tags }: { readonly tags: readonly string[] }) {
-  if (tags.length === 0) return null;
-  const remaining = tags.slice(previewCount);
-  return (
-    <div className="post-tags">
-      <TagList tags={tags.slice(0, previewCount)} label="Tags" />
-      {remaining.length > 0 && (
-        <details className="more-tags">
-          <summary>
-            {remaining.length} more {remaining.length === 1 ? "tag" : "tags"}
-          </summary>
-          <TagList tags={remaining} label="Additional tags" />
-        </details>
+    <div className={href ? "post-tags tag-preview" : "post-tags"}>
+      <ul className="tag-chips" aria-label="Tags">
+        {tags.map((tag, i) => (
+          <li key={tag} hidden={!!href && i > 0}>
+            {encodeTagControl(tag)}
+          </li>
+        ))}
+      </ul>
+      {href && tags.length > 1 && (
+        <a
+          className="tag-count"
+          href={href}
+          aria-label={`View all ${tags.length} tags on this post`}
+        >
+          +{tags.length - 1}
+        </a>
       )}
     </div>
   );
