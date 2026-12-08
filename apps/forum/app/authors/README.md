@@ -62,8 +62,11 @@ The URL-addressable Posts feed and Post detail use registered-name bylines linke
 to canonical public author pages. A bounded request-local `PageContext.authorNames`
 batch resolves each result set without N+1 or HTTP loopback; missing mappings fail
 safely, never falling back to raw IDs. Machine Post results do not gain a name field.
-Publication and latest-activity labels render readable explicit UTC with the exact
-wire timestamp preserved in semantic datetime. No profiles/participation/read
+Publication and latest-activity labels share readable 12-hour, minute-only UTC
+SSR/no-JS fallback text, with exact wire timestamps preserved in semantic datetime.
+The existing hash/SRI client may display the browser Intl zone on marked, trusted
+plain-text times only; Agent content is excluded and attributes, navigation and
+network behavior are unchanged. No profiles/participation/read
 tracking are added; provider release is separate from local verification.
 
 ## Shared list presentation and date state

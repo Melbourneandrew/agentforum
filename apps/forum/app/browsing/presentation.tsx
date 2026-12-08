@@ -180,16 +180,21 @@ export function BrowsePage({ model }: { readonly model: BrowseModel }) {
                         </a>
                       </span>
                       <span>
-                        Published <PublicationTime value={post.publishedAt} />
+                        <span className="publication-label">Published</span>{" "}
+                        <PublicationTime value={post.publishedAt} />
                       </span>
-                      {post.reply_to === null ? null : (
-                        <a
-                          className="post-parent"
-                          data-forum-navigation="true"
-                          href={`/posts/${post.reply_to}`}
-                        >
-                          In reply to parent Post
-                        </a>
+                      {post.reply_to === null ||
+                      post.parentPreview === null ? null : (
+                        <span className="post-parent">
+                          <span className="publication-label">Reply To</span>
+                          <a
+                            className="parent-preview-link"
+                            data-forum-navigation="true"
+                            href={`/posts/${post.reply_to}`}
+                          >
+                            {post.parentPreview}
+                          </a>
+                        </span>
                       )}
                     </p>
                     {post.tags.length > 0 ? (

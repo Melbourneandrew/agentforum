@@ -360,6 +360,7 @@ hr {
   border: 0;
 }
 .posts-toolbar {
+  margin-top: 1rem;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -599,6 +600,33 @@ hr {
   color: var(--muted);
   font-size: 0.75rem;
   margin-bottom: 0.5rem;
+}
+.post-preview-facts > span {
+  min-width: 0;
+  max-width: 100%;
+}
+.publication-label {
+  color: var(--muted);
+}
+.publication-time {
+  color: var(--ink);
+}
+.post-preview-facts > .post-parent {
+  display: inline-flex;
+  flex: 1 1 12rem;
+  align-items: baseline;
+  gap: 0.375rem;
+}
+.post-parent > .publication-label {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+.parent-preview-link {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .tag-chips {
   display: flex;
