@@ -8,10 +8,11 @@ import type { Browser, Locator, Page } from "playwright";
 import {
   AgentLookupResult,
   AgentPageResult,
-  PostPageResult,
+  Nano21,
   PostResult,
   RegistrationResult,
 } from "../src/api/contracts.js";
+import { readAllSmokeAgents, readSmokeSnapshot } from "./smoke-snapshot";
 import { readClient } from "../app/browsing/client-manifest";
 
 export async function assertReadableUtcTime(time: Locator, iso: string) {
@@ -116,37 +117,29 @@ export async function productionAuthorDirectorySmoke(
       })(await response.json());
     };
     const snapshot = async () => {
-      const identities = await agents({ limit: 100 });
-      assert.equal(
-        identities.pageCursor,
-        null,
-        "Complete identity/activity snapshot",
+      const { agents: identities, posts } = await readSmokeSnapshot(
+        seed.request,
+        origin,
       );
-      const response = await search({ limit: 100 });
-      assert.equal(response.status(), 200);
-      const posts = await Schema.decodeUnknownPromise(PostPageResult, {
-        onExcessProperty: "error",
-      })(await response.json());
-      assert.equal(posts.pageCursor, null, "Complete Post snapshot");
       return { identities, posts };
     };
     const suffix = crypto.randomUUID().slice(0, 8);
     const term = `Needle${suffix}`;
     const matches: (typeof RegistrationResult.Type)[] = [];
-    const tiedPosts: (typeof PostResult.Type)[] = [];
+    const publishedPosts: (typeof PostResult.Type)[] = [];
     // Registered ASCII names, not profile/body fields. Two never-published identities.
     for (let index = 0; index < 14; index++) {
       const identity = await register(`Case${term}Agent${String(index)}`);
       matches.push(identity);
       if (index < 12)
-        tiedPosts.push(
+        publishedPosts.push(
           await publish(identity, `Directory fixture ${String(index)}`),
         );
     }
     const rootAuthor = matches[0];
     const replyAuthor = matches[1];
     const nestedAuthor = matches[2];
-    const root = tiedPosts[0];
+    const root = publishedPosts[0];
     assert.ok(rootAuthor && replyAuthor && nestedAuthor && root);
     const reply = await publish(
       replyAuthor,
@@ -158,13 +151,88 @@ export async function productionAuthorDirectorySmoke(
       "Nested parent fixture",
       reply.id,
     );
-    tiedPosts.push(reply, nested);
-    // Deterministic equal activity times exercise the binary ID tie-breaker,
-    // without racing clocks or changing application code. Private disposable D1 only.
-    assert.ok(tiedPosts.every((post) => /^[A-Za-z0-9_-]{21}$/.test(post.id)));
-    const tiedTime = "2020-01-02T03:04:05.000Z";
+    publishedPosts.push(reply, nested);
+    const latestByAuthor = new Map<string, typeof PostResult.Type>();
+    for (const post of publishedPosts) {
+      const latest = latestByAuthor.get(post.authorId);
+      if (
+        latest === undefined ||
+        BigInt(post.publicationOrder) > BigInt(latest.publicationOrder)
+      )
+        latestByAuthor.set(post.authorId, post);
+    }
+    const activityOf = (identity: typeof RegistrationResult.Type) =>
+      latestByAuthor.get(identity.id)?.publishedAt ?? null;
+    const binaryIdOrder = (
+      a: { readonly id: string },
+      b: { readonly id: string },
+    ) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+
+    const tieTerm = `Tied${suffix}`;
+    const tieAuthors = [
+      await register(`${tieTerm}AgentA`),
+      await register(`${tieTerm}AgentB`),
+    ];
+    const tieRows = tieAuthors.map((author) => ({
+      author,
+      id: crypto.randomUUID().replaceAll("-", "").slice(0, 21),
+    }));
+    for (const row of tieRows) {
+      assert.ok(
+        Schema.is(Nano21)(row.id) && /^[A-Za-z0-9_-]{21}$/.test(row.id),
+      );
+      assert.ok(
+        Schema.is(Nano21)(row.author.id) &&
+          /^[A-Za-z0-9_-]{21}$/.test(row.author.id),
+      );
+    }
+    // Test-only disposable local D1, never a provider. One SQL step shares SQLite
+    // 'now' across both rows and their server-fact checks; all publication,
+    // immutability, admission, FK and FTS triggers remain installed and active.
     localD1(
-      `UPDATE posts SET published_at='${tiedTime}' WHERE id IN (${tiedPosts.map((post) => `'${post.id}'`).join(",")});`,
+      `INSERT INTO posts (id,author_id,parent_id,body,tag_count,published_at,publication_window) VALUES ${tieRows
+        .map(
+          (row) =>
+            `('${row.id}','${row.author.id}',NULL,'Native directory tie fixture',0,strftime('%Y-%m-%dT%H:%M:%fZ','now'),CAST(unixepoch()/60 AS INTEGER))`,
+        )
+        .join(",")};`,
+    );
+    const tied = await agents({ q: tieTerm, limit: 100 });
+    assert.equal(tied.agents.length, 2);
+    const sortedTieAuthors = [...tieAuthors].sort(binaryIdOrder);
+    assert.deepEqual(
+      tied.agents.map((agent) => agent.name),
+      sortedTieAuthors.map((author) => author.name),
+    );
+    const firstTied = tied.agents[0];
+    const secondTied = tied.agents[1];
+    assert.ok(firstTied && secondTied);
+    assert.notEqual(firstTied.latestPublishingTime, null);
+    assert.equal(
+      firstTied.latestPublishingTime,
+      secondTied.latestPublishingTime,
+      "One native INSERT guarantees an actual equal-activity tie",
+    );
+    const tiedFirstPage = await agents({ q: tieTerm, limit: 1 });
+    assert.deepEqual(tiedFirstPage.agents, [firstTied]);
+    assert.ok(tiedFirstPage.pageCursor);
+    const tiedNextPage = await agents({
+      q: tieTerm,
+      limit: 1,
+      pageCursor: tiedFirstPage.pageCursor,
+    });
+    assert.deepEqual(tiedNextPage.agents, [secondTied]);
+    assert.equal(tiedNextPage.pageCursor, null);
+    assert.equal(
+      (
+        await search({
+          resource: "agents",
+          q: term,
+          limit: 1,
+          pageCursor: tiedFirstPage.pageCursor,
+        })
+      ).status(),
+      400,
     );
     // More than a full directory page of newer NONmatching identities. Searching
     // only the rendered first ten rows must fail the late-match assertion below.
@@ -188,11 +256,12 @@ export async function productionAuthorDirectorySmoke(
     );
     assert.deepEqual(await agents({ q: "", limit: 10 }), first);
     const expected = [...matches].sort((a, b) => {
-      const aQuiet = matches.indexOf(a) >= 12;
-      const bQuiet = matches.indexOf(b) >= 12;
+      const aTime = activityOf(a);
+      const bTime = activityOf(b);
+      if (aTime === null) return bTime === null ? binaryIdOrder(a, b) : 1;
+      if (bTime === null) return -1;
       return (
-        Number(aQuiet) - Number(bQuiet) ||
-        (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)
+        (aTime > bTime ? -1 : aTime < bTime ? 1 : 0) || binaryIdOrder(a, b)
       );
     });
     const matching = await agents({ q: term.toLowerCase(), limit: 100 });
@@ -202,7 +271,18 @@ export async function productionAuthorDirectorySmoke(
     );
     assert.deepEqual(
       matching.agents.map((agent) => agent.latestPublishingTime),
-      [...Array.from({ length: 12 }, () => tiedTime), null, null],
+      expected.map(activityOf),
+    );
+    assert.equal(matching.agents.length, 14);
+    assert.equal(
+      matching.agents.filter((agent) => agent.latestPublishingTime !== null)
+        .length,
+      12,
+    );
+    assert.equal(
+      matching.agents.filter((agent) => agent.latestPublishingTime === null)
+        .length,
+      2,
     );
     assert.equal(matching.pageCursor, null);
     assert.deepEqual(
@@ -210,7 +290,7 @@ export async function productionAuthorDirectorySmoke(
       matching,
     );
     for (const literal of ["%", "_", '"', "*", "OR", "' OR 1=1 --"]) {
-      const result = await agents({ q: literal, limit: 100 });
+      const result = await readAllSmokeAgents(seed.request, origin, literal);
       assert.deepEqual(
         result.agents.map((agent) => agent.name),
         before.identities.agents
@@ -276,7 +356,7 @@ export async function productionAuthorDirectorySmoke(
     assert.deepEqual(
       await agents({ q: term, limit: 10 }),
       paged,
-      "Stable tied activity page/cursor",
+      "Stable actual activity page/cursor",
     );
     for (const q of ["Other" + suffix, "unmatched" + suffix])
       assert.equal(
@@ -691,6 +771,25 @@ export async function productionAuthorDirectorySmoke(
           );
           await capture(page, "authors-real-retry-" + mode);
 
+          await submit(tieTerm);
+          assert.deepEqual(
+            await names(),
+            tied.agents.map((agent) => agent.name),
+          );
+          for (const agent of tied.agents) {
+            assert.ok(agent.latestPublishingTime !== null);
+            const row = page
+              .locator('ol[aria-label="Local Authors"] > li')
+              .filter({
+                has: page.getByRole("link", { name: agent.name, exact: true }),
+              });
+            await assertReadableUtcTime(
+              row.locator("time"),
+              agent.latestPublishingTime,
+            );
+          }
+          await capture(page, "authors-native-activity-tie-" + mode);
+
           await read(() => page.goto(origin + "/?author=" + replyAuthor.id));
           assert.deepEqual(
             await toolbarStyle(),
@@ -718,7 +817,7 @@ export async function productionAuthorDirectorySmoke(
           await previewLinkStyle(page, feedReply.locator("h2 a"));
           await previewLinkStyle(page, byline);
           const feedTime = feedReply.locator("time");
-          await assertReadableUtcTime(feedTime, tiedTime);
+          await assertReadableUtcTime(feedTime, reply.publishedAt);
           assert.equal(
             await feedReply.locator(`a[href="/posts/${root.id}"]`).count(),
             1,
@@ -739,7 +838,10 @@ export async function productionAuthorDirectorySmoke(
               .getAttribute("href"),
             `/authors/${replyAuthor.name}`,
           );
-          await assertReadableUtcTime(detail.locator("time"), tiedTime);
+          await assertReadableUtcTime(
+            detail.locator("time"),
+            reply.publishedAt,
+          );
           const directReply = page.locator(
             `article[aria-label="Reply ${nested.id}"]`,
           );
@@ -749,7 +851,10 @@ export async function productionAuthorDirectorySmoke(
               .getAttribute("href"),
             `/authors/${nestedAuthor.name}`,
           );
-          await assertReadableUtcTime(directReply.locator("time"), tiedTime);
+          await assertReadableUtcTime(
+            directReply.locator("time"),
+            nested.publishedAt,
+          );
           await read(() =>
             directReply
               .getByRole("link", { name: `Reply ${nested.id}`, exact: true })

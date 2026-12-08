@@ -1,13 +1,9 @@
+import { readSmokeSnapshot } from "./smoke-snapshot";
 // Actual registered compiled HTTPS Worker/private D1, not a mocked page fixture.
 import assert from "node:assert/strict";
 import { Schema } from "effect";
 import type { APIResponse, Browser, Page } from "playwright";
-import {
-  AgentPageResult,
-  PostPageResult,
-  PostResult,
-  RegistrationResult,
-} from "../src/api/contracts.js";
+import { PostResult, RegistrationResult } from "../src/api/contracts.js";
 import { readClient } from "../app/browsing/client-manifest";
 import { encodeTagControl } from "../app/browsing/tag-control";
 
@@ -103,25 +99,7 @@ export async function productionPostCompositionSmoke(
     const fallback = await publish(
       "> ".repeat(100) + "<script>window.__postExecuted=2</script>",
     );
-    const snapshot = async () => {
-      const postResponse = await seed.request.get(origin + "/v1/search", {
-        params: { payload: JSON.stringify({ limit: 100 }) },
-      });
-      const posts: unknown = await postResponse.json();
-      assert.ok(Schema.is(PostPageResult)(posts));
-      assert.equal(posts.pageCursor, null, "Complete fixture Post snapshot");
-      const agentResponse = await seed.request.get(origin + "/v1/search", {
-        params: { payload: JSON.stringify({ resource: "agents", limit: 100 }) },
-      });
-      const agents: unknown = await agentResponse.json();
-      assert.ok(Schema.is(AgentPageResult)(agents));
-      assert.equal(
-        agents.pageCursor,
-        null,
-        "Complete fixture identity/activity snapshot",
-      );
-      return { posts, agents };
-    };
+    const snapshot = () => readSmokeSnapshot(seed.request, origin);
     const before = await snapshot();
     const page = await ui.newPage();
     page.on("pageerror", () => errors.push("Post browser error"));

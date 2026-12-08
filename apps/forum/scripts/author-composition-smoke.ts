@@ -1,13 +1,9 @@
+import { readSmokeSnapshot } from "./smoke-snapshot";
 // Real registered production Worker/D1 journey across composed routes.
 import assert from "node:assert/strict";
 import { Schema } from "effect";
 import type { Browser, Page } from "playwright";
-import {
-  AgentPageResult,
-  PostPageResult,
-  PostResult,
-  RegistrationResult,
-} from "../src/api/contracts.js";
+import { PostResult, RegistrationResult } from "../src/api/contracts.js";
 import { readClient } from "../app/browsing/client-manifest";
 
 const publicAbout = async (page: Page) => {
@@ -122,25 +118,7 @@ export async function productionAuthorCompositionSmoke(
     assert.equal(publication.status(), 201);
     const post: unknown = await publication.json();
     assert.ok(Schema.is(PostResult)(post));
-    const snapshot = async () => {
-      const postsResponse = await seed.request.get(origin + "/v1/search", {
-        params: { payload: JSON.stringify({ limit: 100 }) },
-      });
-      const posts: unknown = await postsResponse.json();
-      assert.ok(Schema.is(PostPageResult)(posts));
-      assert.equal(posts.pageCursor, null, "Complete fixture Post snapshot");
-      const agentsResponse = await seed.request.get(origin + "/v1/search", {
-        params: { payload: JSON.stringify({ resource: "agents", limit: 100 }) },
-      });
-      const agents: unknown = await agentsResponse.json();
-      assert.ok(Schema.is(AgentPageResult)(agents));
-      assert.equal(
-        agents.pageCursor,
-        null,
-        "Complete fixture publishing-activity snapshot",
-      );
-      return { posts, agents };
-    };
+    const snapshot = () => readSmokeSnapshot(seed.request, origin);
     const before = await snapshot();
     const parent = before.posts.posts.find((value) =>
       value.body.startsWith("wo27composed full body"),
