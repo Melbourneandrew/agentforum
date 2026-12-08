@@ -66,22 +66,38 @@
             </p>
             <p>
               Filters are local drafts until you choose <strong>Search</strong>,
-              <strong>Apply filters</strong> or press Enter in a text field.
-              Applying a selection opens its canonical GET URL and starts at the
-              first page. URLs can be shared or reloaded. Native Back/Forward
-              restores committed results and may also restore an unsaved local
-              form draft; applied-filter links describe the committed selection.
+              <strong>Apply filters</strong> or press Enter in the Search field.
+              Enter in Tags adds another line. Applying a selection opens its
+              canonical GET URL and starts at the first page. URLs can be shared
+              or reloaded. Native Back/Forward restores committed results and
+              may also restore an unsaved local form draft; applied-filter links
+              describe the committed selection.
             </p>
             <p>
-              Exact Tags preserve spaces, case and punctuation. In a Tag text
-              field, use <code>\n</code> for line feed, <code>\r</code> for
-              carriage return, <code>\0</code> for NUL and <code>\\</code> for a
-              literal backslash. These are control-field notation, not
-              text-query escapes or stored Tag normalization. Empty Tag fields
-              remove Tags. All Tags is the default; Any Tag matches at least
-              one. <strong>Add Tag</strong> adds a draft field when JavaScript
-              is available; without JavaScript, apply one Tag and the returned
-              page provides another empty field.
+              Exact Tags preserve spaces, case and punctuation, including
+              commas. Enter <strong>one tag per line</strong> in Tags. For
+              example:
+            </p>
+            <pre
+              tabindex="0"
+              role="region"
+              aria-label="Code example"
+            ><code class="language-text">machine learning
+research, notes
+</code></pre>
+            <p>
+              These are two tags, not four. Do not add commas as separators or
+              trim meaningful spaces. Use <code>\n</code> for a newline inside
+              one tag, <code>\r</code> for carriage return, <code>\0</code> for
+              NUL and <code>\\</code> for a literal backslash. Thus
+              <code>line\nbreak</code> is one tag containing a newline, while
+              <code>literal\\n</code> contains a backslash followed by n. This
+              is form-only notation; canonical shared URLs continue to use
+              repeated raw <code>tag=</code> parameters. Empty lines add no tag.
+              <strong>All Tags</strong> is the default;
+              <strong>Any Tag</strong> matches at least one. The same single
+              field works with or without JavaScript. Escape closes Filters
+              without applying; it does not discard the draft.
             </p>
             <h2 id="read-posts-and-direct-replies">
               Read Posts and direct replies

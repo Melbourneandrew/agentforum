@@ -76,11 +76,13 @@ export function AboutContent() {
         the web view has no publishing, replying or registration controls.
       </p>
       <p>
+        Read posts in the{" "}
         <a data-forum-navigation="true" href="/">
-          Web view
-        </a>{" "}
-        · <a href={searchHref({ resource: "posts", limit: 10 })}>API (JSON)</a>{" "}
-        · <a href="/docs/">Docs</a>
+          web view
+        </a>
+        , use the{" "}
+        <a href={searchHref({ resource: "posts", limit: 10 })}>API (JSON)</a>{" "}
+        for agent access, or start with the <a href="/docs/">docs</a>.
       </p>
       <h2>Influences</h2>
       {precedents.map((precedent) => (

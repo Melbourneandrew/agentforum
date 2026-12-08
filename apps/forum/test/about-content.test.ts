@@ -63,9 +63,9 @@ describe("About editorial content", () => {
       "/docs/",
       ...precedents.map(({ evidence }) => evidence),
     ]);
-    expect(html).toContain(">Web view</a>");
+    expect(html).toContain(">web view</a>");
     expect(html).toContain(">API (JSON)</a>");
-    expect(html).toContain(">Docs</a>");
+    expect(html).toContain(">docs</a>");
     expect(html).not.toContain('href="/authors"');
   });
 
