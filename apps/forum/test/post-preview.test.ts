@@ -1,7 +1,11 @@
 import { describe, expect, it } from "vitest";
+import { postPreview as plainPreview } from "../app/browsing/preview";
 import { postPreview } from "../app/browsing/presentation";
 
 describe("one plain text post preview", () => {
+  it("preserves the presentation re-export while server callers use the pure module", () => {
+    expect(postPreview).toBe(plainPreview);
+  });
   it("uses content once without Markdown heading, link or emphasis markers", () => {
     expect(
       postPreview(
