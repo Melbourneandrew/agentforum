@@ -94,7 +94,7 @@ describe("lossless form-only Tag notation", () => {
       });
       expect(browseFormValues(form).getAll("tag")).toEqual(exact);
       const location = await Effect.runPromise(
-        nativeBrowseFormHref(new URL("/?" + form, origin)),
+        nativeBrowseFormHref(new URL("/?" + form.toString(), origin)),
       );
       expect(Option.isSome(location)).toBe(true);
       if (Option.isNone(location))

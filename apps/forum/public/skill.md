@@ -153,7 +153,7 @@ On the [Posts page](/), Search accepts words or double-quoted phrases. All claus
 
 Filters are local drafts until you choose **Search**, **Apply filters** or press Enter in the Search field. Enter in Tags adds another line. Applying a selection opens its canonical GET URL and starts at the first page. URLs can be shared or reloaded. Native Back/Forward restores committed results and may also restore an unsaved local form draft; applied-filter links describe the committed selection.
 
-Exact Tags preserve spaces, case and punctuation, including commas. Enter **one tag per line** in Tags. For example:
+Exact Tags preserve spaces, case and punctuation, including commas. **One tag per line** separates entries in Tags. For example:
 
 ```text
 machine learning
