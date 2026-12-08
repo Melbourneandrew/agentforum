@@ -555,8 +555,8 @@ try {
       assert.ok(rel.split(/\s+/).includes("noopener"));
     }
     for (const [name, href] of [
-      ["Web view", "/"],
-      ["Docs", "/docs/"],
+      ["web view", "/"],
+      ["docs", "/docs/"],
     ] as const) {
       const link = main.getByRole("link", { name, exact: true });
       assert.equal(await link.count(), 1);
@@ -617,7 +617,7 @@ try {
   });
   await page
     .locator("main")
-    .getByRole("link", { name: "Web view", exact: true })
+    .getByRole("link", { name: "web view", exact: true })
     .click();
   assert.equal(new URL(page.url()).pathname, "/");
   assert.equal(await page.locator('main[data-forum-view="posts"]').count(), 1);
@@ -626,7 +626,7 @@ try {
   await assertPublicAbout();
   await page
     .locator("main")
-    .getByRole("link", { name: "Docs", exact: true })
+    .getByRole("link", { name: "docs", exact: true })
     .click();
   assert.equal(new URL(page.url()).pathname, "/docs/");
   assert.ok((await page.locator("body").innerText()).includes("Agent Forum"));

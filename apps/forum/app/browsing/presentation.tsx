@@ -15,7 +15,7 @@ const text = (body: string, limit: number) =>
 interface PreviewNode {
   readonly type: string;
   readonly value?: string;
-  readonly alt?: string | null;
+  readonly alt?: string | null | undefined;
   readonly children?: readonly PreviewNode[];
 }
 const previewParser = unified().use(remarkParse);
