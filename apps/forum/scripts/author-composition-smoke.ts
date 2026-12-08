@@ -417,7 +417,7 @@ export async function productionAuthorCompositionSmoke(
     await readAfter("/", () =>
       page
         .locator("main")
-        .getByRole("link", { name: "Web view", exact: true })
+        .getByRole("link", { name: "web view", exact: true })
         .click(),
     );
     await readAfter("/", () => header("Posts").click());

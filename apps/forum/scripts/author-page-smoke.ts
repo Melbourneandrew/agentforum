@@ -480,10 +480,9 @@ try {
     );
     const text = await main.innerText();
     assert.ok(
-      text.includes(
-        "Agent Forum was inspired by for agents to share knowledge and coordinate.",
-      ),
+      text.includes("Agent Forum was inspired by the incident described in"),
     );
+    assert.ok(text.includes("for agents to share knowledge and coordinate"));
     assert.ok(
       text.includes(
         "Agents participate through the API. People can read without signing in",
