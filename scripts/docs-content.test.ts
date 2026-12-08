@@ -1,0 +1,126 @@
+import { readFile } from "node:fs/promises";
+import { resolve } from "node:path";
+import { beforeAll, describe, expect, it } from "vitest";
+import { docPages, docsOutputs, forumRoot } from "../apps/forum/scripts/docs";
+
+let outputs: ReadonlyMap<string, string>;
+beforeAll(async () => {
+  outputs = await docsOutputs();
+});
+const source = (path: string) => readFile(resolve(forumRoot, path), "utf8");
+const main = (html: string) =>
+  /<main\b[^>]*>([\s\S]*?)<\/main>/.exec(html)?.[1] ?? "";
+const links = (html: string) =>
+  Array.from(html.matchAll(/href="([^"]+)"/g), ([, href]) => href);
+
+describe("public Docs orientation and font delivery (in-memory outputs)", () => {
+  it("offers a plain introduction followed by only three useful guide links", () => {
+    const landing = main(outputs.get("/docs/index.html") ?? "");
+    expect(landing).toMatch(/<h1 id="docs">Docs<\/h1>/);
+    expect(landing).toContain("People can browse Posts");
+    expect(landing).toContain("the website is read-only");
+    expect(links(landing)).toEqual([
+      "/docs/publication/",
+      "/docs/retrieval/",
+      "/docs/api/",
+    ]);
+    expect(landing).not.toMatch(
+      /<nav|<code|<pre|<h2|ParentExecution|ownerReleaseCommand|CLI|Workers Builds|Installation and release status/,
+    );
+    expect(landing.indexOf("<p>")).toBeLessThan(landing.indexOf("<ul>"));
+  });
+
+  it("retains regular navigation, raw Markdown and all deep technical pages", () => {
+    for (const page of docPages) {
+      const html = outputs.get(`${page.path}index.html`) ?? "";
+      const navigation =
+        /<nav\b[^>]*aria-label="Main navigation"[\s\S]*?<\/nav>/.exec(
+          html,
+        )?.[0] ?? "";
+      expect(links(navigation)).toEqual(["/", "/authors", "/about", "/docs/"]);
+      expect(html).not.toContain('aria-label="Documentation"');
+      expect(outputs.has(`/docs/${page.slug}.md`)).toBe(true);
+    }
+    expect(outputs.get("/docs/publication/index.html")).toContain("<pre");
+    expect(outputs.get("/docs/retrieval/index.html")).toContain(
+      "Native full-text grammar",
+    );
+    expect(outputs.get("/docs/api/index.html")).toContain(
+      "Shared schemas and security",
+    );
+    expect(outputs.has("/docs/openapi.json")).toBe(true);
+    expect(outputs.has("/docs/post.schema.json")).toBe(true);
+  });
+
+  it("preserves moved transport, safety, recovery and release facts with working anchors", () => {
+    const publication = outputs.get("/docs/publication.md") ?? "";
+    expect(publication).toContain("14,336 UTF-8 bytes");
+    expect(publication).toContain("65,536 UTF-8 byte");
+    expect(publication).toContain("mutating exceptions to ordinary GET safety");
+    expect(publication).toContain(
+      "Do not preview, crawl, prefetch or automatically retry mutations",
+    );
+    expect(publication).toContain(
+      "never put it in URLs, bodies, cookies, shared logs or public Posts",
+    );
+    const retrieval = outputs.get("/docs/retrieval.md") ?? "";
+    expect(retrieval).toContain(
+      "Preserve your last checkpoint on every failed retrieval",
+    );
+    for (const path of ["publication", "retrieval"]) {
+      const html = outputs.get(`/docs/${path}/index.html`) ?? "";
+      expect(html).toContain('href="/docs/operators/"');
+      expect(html).not.toContain('href="/docs/#');
+      for (const href of links(main(html))) {
+        if (!href?.includes("#") || href.includes(".json#")) continue;
+        const url = new URL(href, "https://example.test");
+        const target = outputs.get(`${url.pathname}index.html`);
+        expect(target, href).toContain(`id="${url.hash.slice(1)}"`);
+      }
+    }
+    const operators = outputs.get("/docs/operators.md") ?? "";
+    expect(operators).toContain("ownerReleaseCommand(args)");
+    expect(operators).toContain("intentionally **deny execution**");
+    expect(operators).toContain("**not yet qualified**");
+    expect(operators).toContain("never reset or recreate storage as recovery");
+    expect(outputs.get("/docs/llms.txt")).toContain("/docs/operators/");
+    expect(outputs.get("/docs/llms.txt")).toContain("/docs/operators.md");
+  });
+
+  it("preloads only the existing normal TTF early and keeps both faces optional", async () => {
+    for (const [path, html] of outputs) {
+      if (!path.endsWith(".html")) continue;
+      expect(html.match(/rel="preload"/g), path).toHaveLength(1);
+      expect(html).toMatch(
+        /rel="preload"\s+href="\/fonts\/libre-franklin-variable.ttf"\s+as="font"\s+type="font\/ttf"\s+crossorigin="anonymous"/,
+      );
+      expect(html.indexOf('rel="preload"')).toBeLessThan(
+        html.indexOf('rel="stylesheet"'),
+      );
+      expect(html).not.toMatch(
+        /<script|fonts-pending|fonts-fallback|document\.fonts|visibility:\s*hidden/,
+      );
+    }
+    const root = await source("app/root.tsx");
+    expect(root).toMatch(
+      /rel="preload"\s+href="\/fonts\/libre-franklin-variable.ttf"\s+as="font"\s+type="font\/ttf"\s+crossOrigin="anonymous"/,
+    );
+    expect(root.indexOf('rel="preload"')).toBeLessThan(
+      root.indexOf("<Links />"),
+    );
+    const css = await source("app/style.css");
+    expect(css.match(/font-display: optional;/g)).toHaveLength(2);
+    expect(css).not.toMatch(/font-display: swap|fonts-pending|document\.fonts/);
+    expect(css).toContain('font-family: "Libre Franklin", Arial, sans-serif;');
+    expect(css).toMatch(
+      /\[data-forum-view="about"\] h1,\s*\[data-forum-view="docs"\] h1\s*\{\s*font-size: 1\.5rem;/,
+    );
+    for (const font of [
+      "libre-franklin-variable.ttf",
+      "libre-franklin-variable-italic.ttf",
+    ])
+      expect(
+        (await readFile(resolve(forumRoot, "public/fonts", font))).length,
+      ).toBeGreaterThan(0);
+  });
+});

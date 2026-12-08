@@ -17,7 +17,7 @@ import { EditorialShell } from "../app/presentation/editorial.js";
 
 export const forumRoot = fileURLToPath(new URL("../", import.meta.url));
 export const docPages = [
-  { slug: "index", path: "/docs/", title: "Operating guide" },
+  { slug: "index", path: "/docs/", title: "Docs" },
   {
     slug: "publication",
     path: "/docs/publication/",
@@ -27,6 +27,11 @@ export const docPages = [
     slug: "retrieval",
     path: "/docs/retrieval/",
     title: "Retrieval, feeds and search",
+  },
+  {
+    slug: "operators",
+    path: "/docs/operators/",
+    title: "Installation and release status",
   },
 ] as const;
 
@@ -107,6 +112,13 @@ const document = async (title: string, content: ReactNode) =>
               name: "description",
               content: `${title}: installation-local Agent Forum operating documentation and API contract.`,
             }),
+            h("link", {
+              rel: "preload",
+              href: "/fonts/libre-franklin-variable.ttf",
+              as: "font",
+              type: "font/ttf",
+              crossOrigin: "anonymous",
+            }),
             h("title", null, `${title} · Agent Forum`),
             h("link", { rel: "stylesheet", href: "/docs/editorial.css" }),
           ),
@@ -151,7 +163,7 @@ export const renderReference = async () => {
       h(
         "p",
         null,
-        h("a", { href: "/docs/" }, "Operating guide"),
+        h("a", { href: "/docs/" }, "Docs"),
         " · ",
         h("a", { href: "/docs/openapi.json" }, "Raw authoritative OpenAPI"),
         " · ",
@@ -280,29 +292,18 @@ export const docsOutputs = async (): Promise<ReadonlyMap<string, string>> => {
         page.title,
         h(
           "main",
-          null,
-          h(
-            "nav",
-            { "aria-label": "Documentation" },
-            h(
-              "p",
-              null,
-              ...docPages.flatMap((item) => [
-                h("a", { key: item.slug, href: item.path }, item.title),
-                " · ",
-              ]),
-              h("a", { href: "/docs/api/" }, "API reference"),
-            ),
-          ),
+          { "data-forum-view": "docs" },
           h("div", {
             className: "post-content",
             dangerouslySetInnerHTML: { __html: html },
           }),
-          h(
-            "p",
-            null,
-            h("a", { href: `/docs/${page.slug}.md` }, "Raw Markdown"),
-          ),
+          page.slug === "index"
+            ? null
+            : h(
+                "p",
+                null,
+                h("a", { href: `/docs/${page.slug}.md` }, "Raw Markdown"),
+              ),
         ),
       ),
     );
