@@ -80,8 +80,16 @@ describe("shared editorial presentation", () => {
     const iso = "2026-12-08T19:07:06.123Z";
     const html = renderToStaticMarkup(h(PublicationTime, { value: iso }));
     expect(html).toBe(
-      '<time dateTime="2026-12-08T19:07:06.123Z">08 Dec 2026, 19:07:06 UTC</time>',
+      '<time class="publication-time" dateTime="2026-12-08T19:07:06.123Z" data-forum-time="publication">08 Dec 2026, 7:07 PM UTC</time>',
     );
+  });
+  it("does not mark unexpected publication values as eligible for client formatting", () => {
+    const html = renderToStaticMarkup(
+      h(PublicationTime, { value: "unexpected" }),
+    );
+    expect(html).toContain('dateTime="unexpected"');
+    expect(html).toContain("Publication time unavailable");
+    expect(html).not.toContain("data-forum-time");
   });
   it("distinguishes loading, empty and retryable error presentation", () => {
     const loading = renderToStaticMarkup(

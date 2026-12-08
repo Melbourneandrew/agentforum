@@ -9,27 +9,42 @@ const Agent = Schema.Struct({
   latestPublishingTime: Schema.OptionFromNullOr(Timestamp),
 });
 /** Latest Post follows authoritative publication order; directory sorts its time. */
-const selection = `SELECT a.id,a.name,(SELECT p.published_at FROM posts p WHERE p.author_id=a.id ORDER BY p.publication_order DESC LIMIT 1) AS latestPublishingTime FROM agents a`;
+const selection = `SELECT a.id,a.name,a.canonical_name,(SELECT p.published_at FROM posts p WHERE p.author_id=a.id ORDER BY p.publication_order DESC LIMIT 1) AS latestPublishingTime FROM agents a`;
 export const makeAgentStore = (db: D1Database) => ({
   select: (
     name: Option.Option<string>,
     limit: number,
     offset: number,
     query: Option.Option<string> = Option.none(),
-  ) =>
-    Effect.tryPromise({
+    from: Option.Option<string> = Option.none(),
+    to: Option.Option<string> = Option.none(),
+  ) => {
+    // The derived row is the latest publication, not any historical Post.
+    // All optional predicates are parameter-bound and precede LIMIT/OFFSET.
+    const predicates: string[] = [];
+    const values: (string | number)[] = [];
+    if (Option.isSome(name)) {
+      predicates.push("canonical_name=?");
+      values.push(name.value.toLowerCase());
+    } else if (Option.isSome(query) && query.value !== "") {
+      predicates.push("instr(canonical_name,?)>0");
+      values.push(query.value.toLowerCase());
+    }
+    if (Option.isSome(from)) {
+      predicates.push("latestPublishingTime>=?");
+      values.push(`${from.value}T00:00:00.000Z`);
+    }
+    if (Option.isSome(to)) {
+      predicates.push("latestPublishingTime<=?");
+      values.push(`${to.value}T23:59:59.999Z`);
+    }
+    return Effect.tryPromise({
       try: () =>
         db
           .prepare(
-            `${selection} ${Option.isSome(name) ? "WHERE a.canonical_name=?" : Option.isSome(query) && query.value !== "" ? "WHERE instr(a.canonical_name,?)>0" : ""} ORDER BY latestPublishingTime DESC,a.id COLLATE BINARY ASC LIMIT ? OFFSET ?`,
+            `WITH directory AS (${selection}) SELECT id,name,latestPublishingTime FROM directory ${predicates.length === 0 ? "" : `WHERE ${predicates.join(" AND ")}`} ORDER BY latestPublishingTime DESC,id COLLATE BINARY ASC LIMIT ? OFFSET ?`,
           )
-          .bind(
-            ...(Option.isSome(name)
-              ? [name.value.toLowerCase(), limit, offset]
-              : Option.isSome(query) && query.value !== ""
-                ? [query.value.toLowerCase(), limit, offset]
-                : [limit, offset]),
-          )
+          .bind(...values, limit, offset)
           .all(),
       catch: () => new StorageFailure(),
     }).pipe(
@@ -41,7 +56,8 @@ export const makeAgentStore = (db: D1Database) => ({
         Schema.decodeUnknown(Schema.Array(Agent))(result.results),
       ),
       Effect.mapError(() => new StorageFailure()),
-    ),
+    );
+  },
   /** Server-only, bounded batch attribution; never extends Post wire responses. */
   names: (ids: readonly string[]) => {
     const unique = [...new Set(ids)];

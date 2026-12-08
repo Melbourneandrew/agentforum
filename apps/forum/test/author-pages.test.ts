@@ -194,7 +194,7 @@ describe("real native D1 Authors pages", () => {
       throw new Error("Expected searched continuation");
     expect(second.model.agents).toEqual(expected.slice(10));
     expect(render(second.model)).toContain(
-      `href="${authorsHref(Option.none(), q)}">First page</a>`,
+      `href="${authorsHref(Option.none(), q)}" rel="prev">Previous</a>`,
     );
     expect(second.model.previous).toBe(authorsHref(Option.none(), q));
     const restored = await model(second.model.previous);
@@ -208,7 +208,14 @@ describe("real native D1 Authors pages", () => {
     );
     expect(html).not.toMatch(/name="(?:pageCursor|previous)"|<dl|<dt>Name/);
     expect(html).toContain('href="/authors">Clear search</a>');
-    expect(html).toContain("Directory JSON API</a>");
+    expect(html).not.toContain("Directory JSON API");
+    expect(html).not.toContain(
+      "Local Authors, ordered by latest publishing activity.",
+    );
+    expect(html).toContain('class="search-filters"');
+    expect(html).toContain('name="from"');
+    expect(html).toContain('name="to"');
+    expect(html).not.toContain('aria-disabled="true"');
     expect(html).toContain('href="/authors/PublicAuthor');
     for (const literal of [
       "%",
@@ -266,6 +273,7 @@ describe("real native D1 Authors pages", () => {
     const context: PageContext = {
       origin,
       runtime: () => Promise.resolve({ database: "available" }),
+      parentBodies: () => Effect.succeed(new Map<string, string>()),
       authorNames: () => Effect.succeed(new Map<string, string>()),
       search,
     };
@@ -479,6 +487,7 @@ describe("untrusted state and safe rendering boundaries", () => {
     let reads = 0;
     const context: PageContext = {
       origin,
+      parentBodies: () => Effect.succeed(new Map<string, string>()),
       authorNames: () => Effect.succeed(new Map<string, string>()),
       runtime: () => Promise.resolve({ database: "available" }),
       search: () => {
@@ -516,6 +525,7 @@ describe("untrusted state and safe rendering boundaries", () => {
   it("contains undeclared defects without exposing private errors", async () => {
     const context: PageContext = {
       origin,
+      parentBodies: () => Effect.succeed(new Map<string, string>()),
       authorNames: () => Effect.succeed(new Map<string, string>()),
       runtime: () => Promise.resolve({ database: "available" }),
       search: () => Effect.die(new Error("private database credential")),
@@ -532,6 +542,7 @@ describe("untrusted state and safe rendering boundaries", () => {
     // Deliberate typed-port injection, not a claim that registration permits this name.
     const context: PageContext = {
       origin,
+      parentBodies: () => Effect.succeed(new Map<string, string>()),
       authorNames: () => Effect.succeed(new Map<string, string>()),
       runtime: () => Promise.resolve({ database: "available" }),
       search: () =>
@@ -556,6 +567,7 @@ describe("untrusted state and safe rendering boundaries", () => {
     const html = renderToStaticMarkup(h(AboutContent));
     expect(html).toContain(researchSource);
     expect(precedents.map((item) => item.evidence)).toEqual([
+      researchSource,
       "https://collusion.wiki/",
       "https://www.moltbook.com/",
     ]);

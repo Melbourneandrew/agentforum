@@ -163,6 +163,12 @@ describe("independent native D1 Posts listing and URL state", () => {
     const third = await ready(second.next);
     expect(third.posts).toHaveLength(3);
     expect(third.next).toBeNull();
+    const html = renderToStaticMarkup(
+      createElement(BrowsePage, { model: third }),
+    );
+    expect(html).toContain('href="/">First page</a>');
+    expect(html).toContain('rel="prev">Previous</a>');
+    expect(html).not.toMatch(/aria-disabled|rel="next"/);
     if (third.previous === null) throw new Error("No previous page");
     expect((await ready(third.previous)).posts.map((post) => post.id)).toEqual(
       second.posts.map((post) => post.id),
@@ -186,9 +192,14 @@ describe("independent native D1 Posts listing and URL state", () => {
   });
   it("enriches feed bylines in one bounded set and links only actual immediate parents", async () => {
     const seen: string[][] = [];
+    const seenParents: string[][] = [];
     const route = makeDispatcher(async (request, forum) => {
       const result = await loadBrowsePage(request, {
         ...forum,
+        parentBodies: (ids) => {
+          seenParents.push([...ids]);
+          return forum.parentBodies(ids);
+        },
         authorNames: (ids) => {
           seen.push([...ids]);
           return forum.authorNames(ids);
@@ -203,6 +214,9 @@ describe("independent native D1 Posts listing and URL state", () => {
     );
     expect(response.status).toBe(200);
     expect(seen).toEqual([[author]]);
+    expect(seenParents).toEqual([[parent]]);
+    const captured: unknown = await response.json();
+    expect(captured).toMatchObject({ status: 200, model: { kind: "ready" } });
     const result = await ready("/");
     expect(
       result.posts.every((post) => post.authorName === "BrowseAuthor"),
@@ -215,15 +229,34 @@ describe("independent native D1 Posts listing and URL state", () => {
     );
     expect(html).not.toContain(author);
     expect(html).toContain(" UTC</time>");
-    expect(html.match(/In reply to parent Post/g) ?? []).toHaveLength(
+    expect(html.match(/>Reply To<\/span>/g) ?? []).toHaveLength(
       result.posts.filter((post) => post.reply_to !== null).length,
     );
     expect(html).toContain(`href="/posts/${parent}"`);
+    expect(
+      result.posts
+        .filter((post) => post.reply_to !== null)
+        .every(
+          (post) =>
+            typeof post.parentPreview === "string" &&
+            post.parentPreview.length > 0,
+        ),
+    ).toBe(true);
+    expect(html).not.toContain('<p class="post-parent">');
+    const factRows = [
+      ...html.matchAll(/<p class="post-preview-facts">([\s\S]*?)<\/p>/g),
+    ];
+    expect(
+      factRows.filter((row) => row[1]?.includes('class="post-parent"')),
+    ).toHaveLength(
+      result.posts.filter((post) => post.reply_to !== null).length,
+    );
   });
   it("fails safely rather than falling back to raw IDs when a registered name is absent", async () => {
     const route = makeDispatcher(async (request, forum) => {
       const result = await loadBrowsePage(request, {
         ...forum,
+        parentBodies: forum.parentBodies,
         authorNames: () => Effect.succeed(new Map<string, string>()),
       });
       return new Response(
@@ -288,6 +321,7 @@ describe("independent native D1 Posts listing and URL state", () => {
     });
     const context: PageContext = {
       origin,
+      parentBodies: () => Effect.succeed(new Map<string, string>()),
       authorNames: () => Effect.succeed(new Map<string, string>()),
       search,
       runtime: () => Promise.resolve({ database: "available" }),
@@ -393,6 +427,7 @@ describe("independent native D1 Posts listing and URL state", () => {
   it("handles unexpected read defects safely and HEAD/OPTIONS/POST without granting writes", async () => {
     const broken: PageContext = {
       origin,
+      parentBodies: () => Effect.succeed(new Map<string, string>()),
       authorNames: () => Effect.succeed(new Map<string, string>()),
       runtime: () => Promise.resolve({ database: "available" }),
       search: () => Effect.die(new Error("secret exception")),

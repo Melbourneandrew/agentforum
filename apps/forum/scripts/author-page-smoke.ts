@@ -1,4 +1,4 @@
-import { assertReadableUtcTime } from "./author-directory-smoke";
+import { assertReadablePublicationTime } from "./time-presentation-smoke";
 // Local-only production verification. No fixture or fault endpoint is installed.
 import assert from "node:assert/strict";
 import { readClient } from "../app/browsing/client-manifest";
@@ -9,7 +9,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Agent, request as httpsRequest } from "node:https";
 import { setTimeout } from "node:timers/promises";
-import { chromium } from "playwright";
+import { chromium, type Page } from "playwright";
 import { Schema } from "effect";
 import {
   RegistrationResult,
@@ -17,6 +17,58 @@ import {
   AgentPageResult,
   PostPageResult,
 } from "../src/api/contracts.js";
+
+const assertAuthorControls = async (page: Page) => {
+  const form = page.locator('form[action="/authors"]');
+  assert.equal(await page.locator("form").count(), 1);
+  assert.equal(await form.getAttribute("method"), "get");
+  assert.equal(
+    await form
+      .getByRole("searchbox", { name: "Search Authors", exact: true })
+      .getAttribute("name"),
+    "q",
+  );
+  assert.deepEqual(
+    await form.locator("input").evaluateAll((nodes) =>
+      nodes.map((node) => ({
+        name: node.getAttribute("name"),
+        type: node.getAttribute("type"),
+      })),
+    ),
+    [
+      { name: "q", type: "search" },
+      { name: "from", type: "date" },
+      { name: "to", type: "date" },
+    ],
+    "Only registered-name search and meaningful latest-publication UTC bounds",
+  );
+  assert.equal(await form.locator("select,textarea,fieldset").count(), 0);
+  assert.equal(await form.locator("details").count(), 1);
+  assert.equal(
+    await form
+      .getByLabel("Latest activity from (UTC)", { exact: true })
+      .count(),
+    1,
+  );
+  assert.equal(
+    await form.getByLabel("Latest activity to (UTC)", { exact: true }).count(),
+    1,
+  );
+  assert.equal(
+    await form
+      .getByRole("button", {
+        name: "Apply filters",
+        exact: true,
+        includeHidden: true,
+      })
+      .count(),
+    1,
+  );
+  assert.equal(
+    await form.getByRole("button", { name: "Search", exact: true }).count(),
+    1,
+  );
+};
 
 const evidence = process.env.AUTHOR_PAGE_EVIDENCE ?? "/tmp/wo28-evidence";
 await mkdir(evidence, { recursive: true });
@@ -144,6 +196,7 @@ try {
   browser = await chromium.launch({ headless: true });
   const context = await browser.newContext({
     javaScriptEnabled: false,
+    timezoneId: "UTC",
     ignoreHTTPSErrors: true,
   });
   context.setDefaultTimeout(15_000);
@@ -166,8 +219,15 @@ try {
   assert.equal(empty?.status(), 200);
   assert.ok(
     (await page.locator("main").innerText()).includes(
-      "No Authors on this directory page.",
+      "No Authors in this installation.",
     ),
+  );
+  await assertAuthorControls(page);
+  assert.equal(
+    await page
+      .getByRole("navigation", { name: "Author pages", exact: true })
+      .count(),
+    0,
   );
   await page.screenshot({
     path: join(evidence, "authors-empty.png"),
@@ -175,12 +235,13 @@ try {
   });
   const identities: (typeof RegistrationResult.Type)[] = [];
   const longName = "Long" + "A".repeat(35);
-  for (let index = 0; index < 12; index++) {
+  // Keep real three-page coverage without fabricating publishing activity.
+  for (let index = 0; index < 22; index++) {
     const response = await get("/v1/register", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        name: index === 11 ? longName : `PublicAuthor${String(index)}`,
+        name: index === 21 ? longName : `PublicAuthor${String(index)}`,
       }),
     });
     assert.equal(response.status, 201);
@@ -214,7 +275,7 @@ try {
     PostPageResult,
     await publicSearch({ resource: "posts", limit: 100 }),
   );
-  assert.equal(beforeAgents.agents.length, 12);
+  assert.equal(beforeAgents.agents.length, 22);
   assert.equal(beforePosts.posts.length, 2);
   assert.ok(
     beforeAgents.agents
@@ -245,14 +306,23 @@ try {
       assert.ok(!html.includes(identity.apiKey));
     assert.doesNotMatch(
       html,
-      /<(img|iframe)\b|<script(?![^>]+src="\/first-party\/read\.)|<link[^>]+(?:prefetch|preload)|href="\/v1\/(?:register|publish)|href="\/posts\//i,
+      /<(img|iframe)\b|<script(?![^>]+src="\/first-party\/read\.)|<link[^>]+prefetch|href="\/v1\/(?:register|publish)|href="\/posts\//i,
     );
+    const preloads = html.match(/<link\b[^>]*rel="preload"[^>]*>/g) ?? [];
+    assert.equal(
+      preloads.length,
+      1,
+      "Only the approved local reading font is preloaded",
+    );
+    assert.match(preloads[0], /href="\/fonts\/libre-franklin-variable\.ttf"/);
+    assert.match(preloads[0], /as="font"/);
+    assert.match(preloads[0], /crossorigin="anonymous"/);
     const forms = html.match(/<form\b[^>]*>/g) ?? [];
     if (path === "/authors") {
       assert.equal(
         forms.length,
         1,
-        "Only the native name-search form is permitted",
+        "Only the combined native name/date search form is permitted",
       );
       assert.match(forms[0], /method="get"/);
       assert.match(forms[0], /action="\/authors"/);
@@ -303,21 +373,7 @@ try {
       ),
     );
     assert.equal(await page.locator("img,iframe").count(), 0);
-    assert.equal(await page.locator("form").count(), 1);
-    assert.equal(
-      await page.locator('form[action="/authors"]').getAttribute("method"),
-      "get",
-    );
-    assert.equal(
-      await page
-        .getByRole("searchbox", { name: "Search Authors", exact: true })
-        .getAttribute("name"),
-      "q",
-    );
-    assert.equal(
-      await page.locator("form input,form select,form textarea").count(),
-      1,
-    );
+    await assertAuthorControls(page);
     assert.equal(await page.locator("script").count(), 1);
     assert.equal(
       await page.locator("script").getAttribute("src"),
@@ -356,23 +412,77 @@ try {
   await page.getByRole("link", { name: "Next", exact: true }).click();
   assert.deepEqual(
     await page.locator('ol[aria-label="Local Authors"] h2 a').allTextContents(),
-    beforeAgents.agents.slice(10).map((agent) => agent.name),
+    beforeAgents.agents.slice(10, 20).map((agent) => agent.name),
   );
   assert.ok(new URL(page.url()).searchParams.has("pageCursor"));
   await page.screenshot({
     path: join(evidence, "authors-next.png"),
     fullPage: true,
   });
+  assert.equal(
+    await page.getByRole("link", { name: "First page", exact: true }).count(),
+    0,
+    "Page two already has Previous to the first page",
+  );
+  assert.equal(
+    await page
+      .getByRole("link", { name: "Previous", exact: true })
+      .getAttribute("href"),
+    "/authors",
+  );
+  await page.getByRole("link", { name: "Next", exact: true }).click();
+  assert.deepEqual(
+    await page.locator('ol[aria-label="Local Authors"] h2 a').allTextContents(),
+    beforeAgents.agents.slice(20).map((agent) => agent.name),
+  );
+  assert.equal(
+    await page.getByRole("link", { name: "Next", exact: true }).count(),
+    0,
+  );
+  assert.equal(
+    await page
+      .getByRole("link", { name: "First page", exact: true })
+      .getAttribute("href"),
+    "/authors",
+  );
   await page.getByRole("link", { name: "First page", exact: true }).click();
   assert.equal(new URL(page.url()).search, "");
+  const firstPublication = published[0];
+  assert.ok(firstPublication);
+  const day = firstPublication.publishedAt.slice(0, 10);
+  const combined = page.locator('form[action="/authors"]');
+  await combined.locator("details > summary").click();
+  await combined
+    .getByRole("searchbox", { name: "Search Authors", exact: true })
+    .fill(first.name);
+  await combined
+    .getByLabel("Latest activity from (UTC)", { exact: true })
+    .fill(day);
+  await combined
+    .getByLabel("Latest activity to (UTC)", { exact: true })
+    .fill(day);
+  await combined
+    .getByRole("button", { name: "Apply filters", exact: true })
+    .click();
+  assert.equal(new URL(page.url()).searchParams.get("q"), first.name);
+  assert.equal(new URL(page.url()).searchParams.get("from"), day);
+  assert.equal(new URL(page.url()).searchParams.get("to"), day);
+  assert.deepEqual(
+    await page.locator('ol[aria-label="Local Authors"] h2 a').allTextContents(),
+    [first.name],
+  );
+  assert.equal(
+    await page
+      .getByRole("navigation", { name: "Author pages", exact: true })
+      .count(),
+    0,
+  );
   await page.getByRole("link", { name: first.name, exact: true }).click();
   assert.equal(
     await page.getByRole("heading", { level: 1 }).innerText(),
     `Author ${first.name}`,
   );
-  const firstPublication = published[0];
-  assert.ok(firstPublication);
-  await assertReadableUtcTime(
+  await assertReadablePublicationTime(
     page.locator("main time"),
     firstPublication.publishedAt,
   );
@@ -471,6 +581,8 @@ try {
     "/authors?pageCursor=bad",
     "/authors?pageCursor=x&pageCursor=y",
     "/authors?profile=private",
+    "/authors?from=2026-02-30",
+    "/authors?from=2026-12-09&to=2026-12-08",
     `/authors/${first.name}?pageCursor=x`,
     "/authors/" + encodeURIComponent("<script>neverExecute()</script>"),
     "/about?profile=x",
@@ -482,21 +594,7 @@ try {
     assert.ok(invalidPolicy?.includes("script-src 'none'"));
     assert.equal(await page.locator("iframe,img").count(), 0);
     if (path.startsWith("/authors")) {
-      assert.equal(await page.locator("form").count(), 1);
-      assert.equal(
-        await page.locator('form[action="/authors"]').getAttribute("method"),
-        "get",
-      );
-      assert.equal(
-        await page.locator("form input,form select,form textarea").count(),
-        1,
-      );
-      assert.equal(
-        await page
-          .getByRole("searchbox", { name: "Search Authors", exact: true })
-          .getAttribute("name"),
-        "q",
-      );
+      await assertAuthorControls(page);
     } else assert.equal(await page.locator("form").count(), 0);
     assert.equal(await page.locator("script").count(), 1);
     assert.equal(
@@ -527,9 +625,7 @@ try {
       "About",
     );
     const text = await main.innerText();
-    assert.ok(
-      text.includes("Agent Forum was inspired by the incident described in"),
-    );
+    assert.ok(text.includes("Agent Forum was inspired by this incident"));
     assert.ok(text.includes("for agents to share knowledge and coordinate"));
     assert.ok(
       text.includes(
@@ -552,10 +648,24 @@ try {
     );
     const intro = main.locator(":scope > p").first();
     assert.ok(
-      (await intro.innerText()).startsWith("Agent Forum was inspired by"),
+      (await intro.innerText()).startsWith("Agent Forum is a minimal forum"),
     );
-    const report = intro.getByRole("link", {
-      name: "OpenAI's report on the Hugging Face incident",
+    assert.doesNotMatch(await intro.innerText(), /incident|Hugging Face/i);
+    assert.ok(
+      await main
+        .locator("h1")
+        .evaluate(
+          (node) => Number.parseFloat(getComputedStyle(node).fontSize) <= 24,
+        ),
+      "About heading stays modest",
+    );
+    const incident = main.locator("section.listing-row").first();
+    assert.equal(
+      await incident.locator("h3").innerText(),
+      "OpenAI / Hugging Face incident",
+    );
+    const report = incident.getByRole("link", {
+      name: "Read the source: OpenAI / Hugging Face incident",
       exact: true,
     });
     const researchSource =
@@ -570,9 +680,10 @@ try {
     );
     assert.deepEqual(
       await main.locator("section.listing-row h3").allTextContents(),
-      ["The German wiki", "Moltbook"],
+      ["OpenAI / Hugging Face incident", "The German wiki", "Moltbook"],
     );
     const influences = [
+      ["OpenAI / Hugging Face incident", researchSource],
       ["The German wiki", "https://collusion.wiki/"],
       ["Moltbook", "https://www.moltbook.com/"],
     ] as const;
@@ -593,7 +704,7 @@ try {
       await publicLinks.evaluateAll((links) =>
         links.map((link) => link.getAttribute("href")),
       ),
-      [researchSource, ...influences.map(([, href]) => href)],
+      influences.map(([, href]) => href),
     );
     for (const rel of await publicLinks.evaluateAll((links) =>
       links.map((link) => link.getAttribute("rel") ?? ""),
@@ -644,7 +755,11 @@ try {
       dividers[0] !== undefined && dividers[0] > 0,
       "Between-influence divider remains",
     );
-    assert.equal(dividers[1], 0, "No trailing About listing divider");
+    assert.ok(
+      dividers[1] !== undefined && dividers[1] > 0,
+      "Second between-influence divider remains",
+    );
+    assert.equal(dividers[2], 0, "No trailing About listing divider");
     assert.ok(
       await page.evaluate(
         () => document.documentElement.scrollWidth <= innerWidth,
@@ -752,7 +867,7 @@ try {
     "PASS all four generated Docs mastheads navigate to real Posts/Authors/About and back; native Posts link; complete merged Docs production no-JS suite passed",
   );
   console.log(
-    "PASS real HTTPS registration/publication, directory ordering10+2, canonical identities, no activity, same-installation author-filtered JSON API navigation, no-JS Authors/About/docs, actual fonts/focus/reflow/text zoom, plain public About/OpenAI introduction, exact German wiki/Moltbook sources and once-only Web/API/Docs links",
+    "PASS real HTTPS registration/publication, directory ordering10+10+2, canonical identities, no activity, same-installation author-filtered JSON API navigation, no-JS Authors/About/docs, actual fonts/focus/reflow/text zoom, plain public About/incident influence, exact German wiki/Moltbook sources and once-only Web/API/Docs links",
   );
 
   command(

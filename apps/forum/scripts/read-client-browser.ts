@@ -49,6 +49,7 @@ const model = (url: URL): BrowseModel => {
         id: "AAAAAAAAAAAAAAAAAAAAA",
         authorId: "BBBBBBBBBBBBBBBBBBBBB",
         authorName: "BrowserFixture",
+        parentPreview: null,
         reply_to: null,
         body: `Result ${controls.q || "initial"}`,
         tags: [],
@@ -165,7 +166,7 @@ try {
         "No broad same-origin script trust",
       );
       const search = page.getByRole("searchbox", {
-        name: "Search",
+        name: "Search Posts",
         exact: true,
       });
       const disclosure = page.locator(".search-filters > summary");

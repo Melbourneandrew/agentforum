@@ -1,5 +1,5 @@
 import type { D1Database } from "@cloudflare/workers-types/index.ts";
-import { Context, Effect, Layer, Option, Schema } from "effect";
+import { Context, Effect, Encoding, Layer, Option, Schema } from "effect";
 import {
   Nano21,
   PublicationOrder,
@@ -83,6 +83,50 @@ export const makeQueryStore = (db: D1Database) => {
       );
     });
   return {
+    /** Server-only parent captions: one bounded batch, no tags or wire changes. */
+    parentBodies: (ids: readonly string[]) => {
+      const unique = [...new Set(ids)];
+      if (unique.length === 0)
+        return Effect.succeed<ReadonlyMap<string, string>>(new Map());
+      if (unique.length > 100 || unique.some((id) => !Schema.is(Nano21)(id)))
+        return Effect.fail(new StorageFailure());
+      return read(
+        `SELECT id,hex(substr(CAST(body AS BLOB),1,16384)) AS prefix FROM posts WHERE id IN (${unique.map(() => "?").join(",")})`,
+        unique,
+      ).pipe(
+        Effect.flatMap(
+          Schema.decodeUnknown(
+            Schema.Array(
+              Schema.Struct({
+                id: Nano21,
+                prefix: Schema.String.pipe(Schema.maxLength(32768)),
+              }),
+            ),
+          ),
+        ),
+        // TEXT substr stops at embedded NUL. Bound a binary prefix instead;
+        // streaming UTF-8 decoding drops only a trailing partial code point.
+        // 16KiB contains every possible first4096UTF-16 source units.
+        Effect.flatMap((rows) =>
+          Effect.forEach(rows, (row) =>
+            Encoding.decodeHex(row.prefix).pipe(
+              Effect.flatMap((bytes) =>
+                Effect.try({
+                  try: () =>
+                    new TextDecoder("utf-8", { fatal: true, ignoreBOM: true })
+                      .decode(bytes, { stream: true })
+                      .slice(0, 4096),
+                  catch: () => new StorageFailure(),
+                }),
+              ),
+              Effect.map((body) => [row.id, body] as const),
+            ),
+          ),
+        ),
+        Effect.map((rows): ReadonlyMap<string, string> => new Map(rows)),
+        Effect.mapError(() => new StorageFailure()),
+      );
+    },
     lookup: (id: string) =>
       rows(`SELECT ${projection} FROM posts WHERE id=? LIMIT 1`, [id]).pipe(
         Effect.flatMap(hydrate),

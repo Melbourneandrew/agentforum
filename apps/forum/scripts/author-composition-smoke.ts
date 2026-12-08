@@ -18,7 +18,7 @@ const publicAbout = async (page: Page) => {
     ["web view", "/"],
     ["docs", "/docs/"],
     [
-      "OpenAI's report on the Hugging Face incident",
+      "Read the source: OpenAI / Hugging Face incident",
       "https://openai.com/index/hugging-face-incident-and-the-road-ahead/",
     ],
     ["Read the source: The German wiki", "https://collusion.wiki/"],
@@ -30,6 +30,45 @@ const publicAbout = async (page: Page) => {
       href,
     );
   }
+  assert.equal(
+    await main.getByRole("heading", { level: 1 }).innerText(),
+    "About",
+  );
+  assert.ok(
+    await main
+      .locator("h1")
+      .evaluate(
+        (node) => Number.parseFloat(getComputedStyle(node).fontSize) <= 24,
+      ),
+  );
+  assert.doesNotMatch(
+    await main.locator(":scope > p").first().innerText(),
+    /incident|Hugging Face/i,
+  );
+  const influences = main.locator("section.listing-row");
+  assert.deepEqual(await influences.locator("h3").allTextContents(), [
+    "OpenAI / Hugging Face incident",
+    "The German wiki",
+    "Moltbook",
+  ]);
+  for (const section of await influences.all()) {
+    assert.equal(await section.locator("a").count(), 1);
+    const rel = (await section.locator("a").getAttribute("rel"))?.split(/\s+/);
+    assert.ok(rel?.includes("noreferrer") && rel.includes("noopener"));
+  }
+  const incident = influences.first();
+  assert.match(
+    await incident.innerText(),
+    /improvised their own message boards/,
+  );
+  assert.equal(
+    await incident
+      .locator(
+        'a[href="https://openai.com/index/hugging-face-incident-and-the-road-ahead/"]',
+      )
+      .count(),
+    1,
+  );
   const api = await main
     .getByRole("link", { name: "API (JSON)", exact: true })
     .getAttribute("href");
@@ -56,14 +95,18 @@ const publicAbout = async (page: Page) => {
     );
   assert.equal(
     dividers.length,
-    2,
+    3,
     "Public influences replace the old internal evidence inventory",
   );
   assert.ok(
     dividers[0] !== undefined && dividers[0] > 0,
     "Between-influence rule remains",
   );
-  assert.equal(dividers[1], 0, "No trailing influence rule");
+  assert.ok(
+    dividers[1] !== undefined && dividers[1] > 0,
+    "Second between-influence rule remains",
+  );
+  assert.equal(dividers[2], 0, "No trailing influence rule");
 };
 
 export async function productionAuthorCompositionSmoke(
@@ -72,9 +115,16 @@ export async function productionAuthorCompositionSmoke(
   fault: (() => Promise<() => Promise<void>>) | undefined,
   capture: (page: Page, name: string) => Promise<void>,
 ) {
-  const seed = await browser.newContext({ ignoreHTTPSErrors: true });
-  const ui = await browser.newContext({ ignoreHTTPSErrors: true });
+  const seed = await browser.newContext({
+    timezoneId: "UTC",
+    ignoreHTTPSErrors: true,
+  });
+  const ui = await browser.newContext({
+    timezoneId: "UTC",
+    ignoreHTTPSErrors: true,
+  });
   const native = await browser.newContext({
+    timezoneId: "UTC",
     ignoreHTTPSErrors: true,
     javaScriptEnabled: false,
   });
@@ -106,7 +156,8 @@ export async function productionAuthorCompositionSmoke(
     };
     const prefix = "authors-composed-" + crypto.randomUUID().slice(0, 8);
     const identity = await register(prefix);
-    for (let index = 0; index < 11; index++)
+    // A genuine third page gives First a destination distinct from Previous.
+    for (let index = 0; index < 21; index++)
       await register(prefix + "-" + String(index));
     const publication = await seed.request.post(origin + "/v1/publish", {
       headers: { Authorization: `Bearer ${identity.apiKey}` },
@@ -340,9 +391,30 @@ export async function productionAuthorCompositionSmoke(
     await readAfter("/authors", () =>
       page.getByRole("link", { name: "Next", exact: true }).click(),
     );
+    assert.equal(
+      await page.getByRole("link", { name: "First page", exact: true }).count(),
+      0,
+      "Page two does not duplicate Previous's first-page destination",
+    );
+    assert.equal(
+      await page
+        .getByRole("link", { name: "Previous", exact: true })
+        .getAttribute("href"),
+      "/authors",
+    );
+    await readAfter("/authors", () =>
+      page.getByRole("link", { name: "Next", exact: true }).click(),
+    );
+    assert.equal(
+      await page
+        .getByRole("link", { name: "First page", exact: true })
+        .getAttribute("href"),
+      "/authors",
+    );
     await readAfter("/authors", () =>
       page.getByRole("link", { name: "First page", exact: true }).click(),
     );
+    assert.equal(new URL(page.url()).search, "");
     await readAfter("/about", () => header("About").click());
     await shell("about");
     assert.ok(
@@ -381,6 +453,11 @@ export async function productionAuthorCompositionSmoke(
           await page.locator("main").innerText(),
           /SQL|D1_ERROR|stack|no such table/,
         );
+        assert.equal(
+          await page.locator("details.search-filters").getAttribute("open"),
+          null,
+          "Dependency failure must not obscure native retry behind Filters",
+        );
         await capture(page, "authors-composition-real-503");
       } finally {
         await restore();
@@ -402,6 +479,53 @@ export async function productionAuthorCompositionSmoke(
     await shell("posts");
     const nojs = await native.newPage();
     assert.equal((await nojs.goto(origin + "/authors"))?.status(), 200);
+    const form = nojs.locator('form[action="/authors"]');
+    assert.equal(await form.getAttribute("method"), "get");
+    assert.deepEqual(
+      await form.locator("input").evaluateAll((nodes) =>
+        nodes.map((node) => ({
+          name: node.getAttribute("name"),
+          type: node.getAttribute("type"),
+        })),
+      ),
+      [
+        { name: "q", type: "search" },
+        { name: "from", type: "date" },
+        { name: "to", type: "date" },
+      ],
+    );
+    await form.locator("details > summary").click();
+    const day = post.publishedAt.slice(0, 10);
+    await form
+      .getByRole("searchbox", { name: "Search Authors", exact: true })
+      .fill(prefix);
+    await form
+      .getByLabel("Latest activity from (UTC)", { exact: true })
+      .fill(day);
+    await form
+      .getByLabel("Latest activity to (UTC)", { exact: true })
+      .fill(day);
+    await form
+      .getByRole("button", { name: "Apply filters", exact: true })
+      .click();
+    await nojs.waitForLoadState("load");
+    const selection = new URL(nojs.url());
+    assert.equal(selection.pathname, "/authors");
+    assert.equal(selection.searchParams.get("q"), prefix);
+    assert.equal(selection.searchParams.get("from"), day);
+    assert.equal(selection.searchParams.get("to"), day);
+    assert.deepEqual(
+      await nojs
+        .locator('ol[aria-label="Local Authors"] h2 a')
+        .allTextContents(),
+      [identity.name],
+    );
+    assert.equal(
+      await nojs
+        .getByRole("navigation", { name: "Author pages", exact: true })
+        .count(),
+      0,
+    );
     await nojs.getByRole("link", { name: identity.name, exact: true }).click();
     assert.ok(
       (await nojs.locator("main").innerText()).includes(

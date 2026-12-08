@@ -231,7 +231,7 @@ export async function productionSearchControlsSmoke(
         await page.goto(origin, { waitUntil: "networkidle" });
         await disclosure.click();
         await page
-          .getByRole("searchbox", { name: "Search", exact: true })
+          .getByRole("searchbox", { name: "Search Posts", exact: true })
           .fill("polishproof");
         await page
           .getByRole("textbox", {

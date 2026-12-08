@@ -181,6 +181,15 @@ const makeHandler = (render: Render) => ({
       }
       const response = await render(request, {
         origin,
+        parentBodies: (ids) =>
+          Effect.flatMap(ForumQueries, (query) => query.parentBodies(ids)).pipe(
+            Effect.provide(
+              forumQueriesLayer.pipe(
+                Layer.provide(queryStoreLayer),
+                Layer.provide(context),
+              ),
+            ),
+          ),
         authorNames: (ids) =>
           Effect.flatMap(AgentDirectory, (directory) =>
             directory.names(ids),

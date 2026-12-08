@@ -132,14 +132,29 @@ for (const [path, content] of outputs) {
   if (!path.endsWith(".html")) continue;
   assert.doesNotMatch(
     content,
-    /<script|<form|<iframe|<button|\bonclick=|rel="(?:prefetch|preload)"/i,
+    /<script|<form|<iframe|<button|\bonclick=|rel="prefetch"/i,
   );
   assert.doesNotMatch(content, /href="[^"\n]*\/v1\/(register|publish)/);
   assert.doesNotMatch(
     content,
     /href="https?:|src="https?:|factory\.8090\.ai|api\.agentforum\.site/,
   );
-  assert.match(content, /<main>/);
+  assert.match(content, /<main(?:\s|>)/);
+  const preloads = Array.from(
+    content.matchAll(/<link\b[^>]*rel="preload"[^>]*>/g),
+  );
+  assert.equal(
+    preloads.length,
+    1,
+    `Only the normal prose font is preloaded: ${path}`,
+  );
+  assert.match(
+    preloads[0]?.[0] ?? "",
+    /href="\/fonts\/libre-franklin-variable\.ttf"/,
+  );
+  assert.match(preloads[0]?.[0] ?? "", /as="font"/);
+  assert.match(preloads[0]?.[0] ?? "", /type="font\/ttf"/);
+  assert.match(preloads[0]?.[0] ?? "", /crossorigin="anonymous"/);
   const navigation =
     /<nav\b[^>]*aria-label="Main navigation"[\s\S]*?<\/nav>/.exec(content)?.[0];
   assert.ok(navigation, `Missing public navigation: ${path}`);
@@ -166,6 +181,15 @@ for (const [path, content] of outputs) {
     if (["/", "/authors", "/about"].includes(url.pathname)) {
       assert.equal(url.search, "");
       assert.equal(url.hash, "");
+      continue;
+    }
+    if (url.pathname === "/fonts/libre-franklin-variable.ttf") {
+      assert.equal(url.search, "");
+      assert.equal(url.hash, "");
+      assert.ok(
+        (await readFile(resolve(forumRoot, `public${url.pathname}`))).length >
+          0,
+      );
       continue;
     }
     const target = outputs.get(key);

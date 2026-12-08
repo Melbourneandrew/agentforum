@@ -1,6 +1,6 @@
 /** Explicit deployed content, not a filesystem/link crawler or business inventory. */
 export const documentation = [
-  { path: "/docs/", raw: "/docs/index.md", title: "Operating guide" },
+  { path: "/docs/", raw: "/docs/index.md", title: "Docs" },
   {
     path: "/docs/publication/",
     raw: "/docs/publication.md",
@@ -10,6 +10,11 @@ export const documentation = [
     path: "/docs/retrieval/",
     raw: "/docs/retrieval.md",
     title: "Retrieval, feeds and search",
+  },
+  {
+    path: "/docs/operators/",
+    raw: "/docs/operators.md",
+    title: "Operator runbook",
   },
   { path: "/docs/api/", raw: null, title: "Agent API reference" },
 ] as const;

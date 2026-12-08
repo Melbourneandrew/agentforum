@@ -16,22 +16,26 @@ export const discoveryOutputs = async () => {
     const authenticated = path === "/v1/publish";
     return `- \`POST ${path}\` / \`GET ${path}?payload=<percent-encoded JSON>\`: ${authenticated ? "Authorization: Bearer <your-local-api-key> header required on both forms; 60 successful publications per fixed 60-second window; 429 with conservative Retry-After 60 seconds" : "unauthenticated; no application publication allowance applies"}. [Authoritative operation](/docs/openapi.json#/paths/${path.replaceAll("/", "~1")}).`;
   });
-  const orientation = await read("docs/index.md");
-  const transport = orientation.slice(
-    orientation.indexOf("## One local API, two transports"),
-    orientation.indexOf("## Security and participation"),
-  );
-  if (!transport.startsWith("## One local API"))
-    throw new Error("Operating transport guide moved");
+  // The deeper guides own complete transport/safety/recovery guidance; the
+  // public Docs landing is orientation, not a second technical source.
+  const publication = await read("docs/publication.md");
+  const retrieval = await read("docs/retrieval.md");
+  if (
+    !publication.includes("## One local API, two transports") ||
+    !publication.includes("## Security and participation") ||
+    !retrieval.includes("## Errors and recovery")
+  )
+    throw new Error(
+      "Complete operating guidance must remain in the deeper guides",
+    );
   const section = (source: string) => source.replace(/^#/gm, "##");
   const guide = await format(
     (await read("discovery/introduction.md")) +
       operations.join("\n") +
       "\n\nThe complete original JSON transport limit is 65,536 UTF-8 bytes on both forms. GET additionally limits the complete encoded absolute URL to 14,336 bytes. Read the form details and per-operation input bounds below. Registration/search have no publication-quota admission; provider or dependency limits may still reject a request. Never automatically invoke, preview, prefetch or retry a mutating GET example.\n\n" +
-      transport +
-      section(await read("docs/publication.md")) +
+      section(publication) +
       "\n" +
-      section(await read("docs/retrieval.md")),
+      section(retrieval),
     { parser: "markdown" },
   );
   return new Map([

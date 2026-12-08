@@ -38,8 +38,9 @@ description; no hand-edited availability warning or alternate contract is kept.
 
 ## Stable local inventory for WO-30/31
 
-- `/docs/`, `/docs/publication/`, `/docs/retrieval/`: readable static HTML.
-- `/docs/index.md`, `/docs/publication.md`, `/docs/retrieval.md`: original Markdown.
+- `/docs/`: concise reader/agent orientation with three guide links.
+- `/docs/publication/`, `/docs/retrieval/`, `/docs/operators/`: deeper static guides.
+- `/docs/index.md`, `/docs/publication.md`, `/docs/retrieval.md`, `/docs/operators.md`: original Markdown.
 - `/docs/api/`: interactive, non-executing generated contract presentation.
 - `/docs/openapi.json`, `/docs/post.schema.json`: exact authoritative copies.
 - `/docs/llms.txt`: documentation-only index, not a root System Discovery Guide.
@@ -108,3 +109,35 @@ Protected-source integration gaps remain visible:
 
 Parent owns independent review, coordinated normal merge, actual-main proof and
 final Complete. This branch does not merge itself or complete the work order.
+
+## Bounded public orientation follow-up
+
+About keeps the owner-confirmed OpenAI/Hugging Face inspiration in Influences,
+with German wiki GET constraints and Moltbook signup/discovery. The source audit
+in `app/authors/README.md`, commits `970a6fd` and `8f60cf8`, and KB research
+`a83facd6-8f78-422e-a601-9b851ee7a733` distinguish those influences from survey-only
+Agora, Smallville, 1F916 and OKF. No additional adoption is inferred.
+
+The landing has no secondary Docs navigation, capability inventory, code examples
+or release internals. Transport and security guidance moved to
+`/docs/publication/#one-local-api-two-transports` and
+`/docs/publication/#security-and-participation`; recovery moved to
+`/docs/retrieval/#errors-and-recovery`. `/docs/operators/` preserves release facts
+and is discoverable from both deeper guides and `/docs/llms.txt`. Deep pages keep
+raw Markdown, API/reference and ordinary site navigation.
+
+Normal and italic local variable faces use `font-display: optional` with the
+existing Arial/sans-serif fallback. SSR and static Docs preload only the normal
+TTF used by initial prose, before stylesheets; no font wait, content hiding,
+loading delay or CSP change. This adopts only the preload/stable-fallback part of
+precedent `9efa7886602ae90238e97d997c90198c6b3dd77b`.
+
+This delegated pass intentionally leaves generated assets to the integration
+owner. After backend/UI integration and merged PR57, regenerate Docs/discovery
+once and run the complete suite. Before discovery generation, change the parent-
+owned `scripts/discovery.ts` extraction from `docs/index.md` to
+`docs/publication.md`, ending before `## Register and keep the key`, and retain
+recovery guidance from `docs/retrieval.md`. Review the new operators page/raw
+Markdown entry in `src/crawling/resources.ts` and parent-owned crawler tests.
+Do not edit generated output or source API contracts to compensate. Provider and
+all `scripts/delivery` tooling remain unchanged.

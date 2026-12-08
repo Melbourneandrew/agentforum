@@ -1,4 +1,4 @@
-import { Option } from "effect";
+import { ListPagination, ListToolbar } from "../presentation/lists";
 import {
   headDescriptors,
   publicHead,
@@ -19,6 +19,7 @@ import {
 } from "../authors/data.server";
 import {
   authorHref,
+  authorFilterLinks,
   authorPostsHref,
   authorsHref,
   searchHref,
@@ -101,30 +102,55 @@ function IdentityFacts({ agent }: { readonly agent: typeof AgentRecord.Type }) {
     </>
   );
 }
-function AuthorsToolbar({ q }: { readonly q: string }) {
+function AuthorsToolbar({
+  model,
+}: {
+  readonly model: Exclude<AuthorPageModel, { readonly kind: "identity" }>;
+}) {
   return (
-    <div className="posts-toolbar">
-      <h1>Authors</h1>
-      <form className="search-form" method="get" action="/authors">
-        <div className="search-bar">
-          <div className="search-query">
-            <label className="visually-hidden" htmlFor="author-query">
-              Search Authors
-            </label>
-            <input
-              id="author-query"
-              type="search"
-              name="q"
-              defaultValue={q}
-              placeholder="Search Authors"
-            />
+    <ListToolbar
+      title="Authors"
+      action="/authors"
+      queryId="author-query"
+      query={model.q}
+      filterCount={Number(model.from !== "") + Number(model.to !== "")}
+      filtersOpen={model.kind === "failure" && model.status === 400}
+      filters={
+        <>
+          <div className="filter-fields">
+            <div>
+              <label htmlFor="author-from">Latest activity from (UTC)</label>
+              <input
+                id="author-from"
+                type="date"
+                name="from"
+                min="0001-01-01"
+                max="9999-12-31"
+                defaultValue={model.from}
+                aria-describedby="author-date-help"
+              />
+            </div>
+            <div>
+              <label htmlFor="author-to">Latest activity to (UTC)</label>
+              <input
+                id="author-to"
+                type="date"
+                name="to"
+                min="0001-01-01"
+                max="9999-12-31"
+                defaultValue={model.to}
+                aria-describedby="author-date-help"
+              />
+            </div>
           </div>
-          <button type="submit" className="search-apply">
-            <span data-control-label>Search</span>
-          </button>
-        </div>
-      </form>
-    </div>
+          <p id="author-date-help" className="filter-instructions">
+            Filter by latest publishing activity, including both UTC calendar
+            dates. Either bound is optional. Authors with no publishing activity
+            are excluded when a date is set.
+          </p>
+        </>
+      }
+    />
   );
 }
 export function AuthorPage({ model }: { readonly model: AuthorPageModel }) {
@@ -141,12 +167,27 @@ export function AuthorPage({ model }: { readonly model: AuthorPageModel }) {
         <IdentityFacts agent={model.agent} />
       </main>
     );
+  const active = authorFilterLinks(model);
   return (
     <main data-forum-view="authors">
-      <AuthorsToolbar q={model.q} />
-      {model.q === "" ? null : (
+      <AuthorsToolbar model={model} />
+      {model.q === "" && model.from === "" && model.to === "" ? null : (
         <nav className="active-filters" aria-label="Author search">
-          <a href={authorsHref()}>Clear search</a>
+          {active.map((filter) => (
+            <a
+              key={filter.key}
+              href={filter.href}
+              aria-label={`Remove ${filter.label}`}
+            >
+              {filter.label}
+              <span aria-hidden="true"> ×</span>
+            </a>
+          ))}
+          <a href={authorsHref()}>
+            {model.from === "" && model.to === ""
+              ? "Clear search"
+              : "Clear all"}
+          </a>
         </nav>
       )}
       {model.kind === "failure" ? (
@@ -161,14 +202,11 @@ export function AuthorPage({ model }: { readonly model: AuthorPageModel }) {
         </section>
       ) : (
         <>
-          <p className="directory-description">
-            Local Authors, ordered by latest publishing activity.
-          </p>
           {model.agents.length === 0 ? (
             <PageState kind="empty">
               {model.paged
                 ? "No Authors on this directory page. Return to a previous page or search again."
-                : model.q !== ""
+                : model.q !== "" || model.from !== "" || model.to !== ""
                   ? "No Authors match this search."
                   : "No Authors in this installation."}
             </PageState>
@@ -214,47 +252,12 @@ export function AuthorPage({ model }: { readonly model: AuthorPageModel }) {
               ))}
             </ol>
           )}
-          {model.previous !== null || model.next !== null || model.paged ? (
-            <nav className="pagination" aria-label="Author pages">
-              {model.previous === null ? (
-                <span aria-disabled="true">Previous</span>
-              ) : (
-                <a
-                  data-forum-navigation="true"
-                  href={model.previous}
-                  rel="prev"
-                >
-                  Previous
-                </a>
-              )}
-              {model.paged ? (
-                <a
-                  data-forum-navigation="true"
-                  href={authorsHref(Option.none(), model.q)}
-                >
-                  First page
-                </a>
-              ) : null}
-              {model.next === null ? (
-                <span aria-disabled="true">Next</span>
-              ) : (
-                <a data-forum-navigation="true" href={model.next} rel="next">
-                  Next
-                </a>
-              )}
-            </nav>
-          ) : null}
-          <p className="secondary-link">
-            <a
-              href={searchHref({
-                resource: "agents",
-                limit: 10,
-                ...(model.q === "" ? {} : { q: model.q }),
-              })}
-            >
-              Directory JSON API
-            </a>
-          </p>
+          <ListPagination
+            previous={model.previous}
+            next={model.next}
+            first={model.paged ? model.first : null}
+            label="Author pages"
+          />
         </>
       )}
     </main>

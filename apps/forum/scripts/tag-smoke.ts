@@ -139,7 +139,7 @@ export async function productionTagSmoke(
         const apply = () =>
           read(() =>
             page
-              .getByRole("searchbox", { name: "Search", exact: true })
+              .getByRole("searchbox", { name: "Search Posts", exact: true })
               .press("Enter"),
           );
         await page.goto(origin + "/?q=wo26losslesstag", {
@@ -216,7 +216,7 @@ export async function productionTagSmoke(
           await apply();
           await check(tag, true);
           await page
-            .getByRole("searchbox", { name: "Search", exact: true })
+            .getByRole("searchbox", { name: "Search Posts", exact: true })
             .fill("wo26losslesstag orchard");
           await apply();
           await check(tag, true);

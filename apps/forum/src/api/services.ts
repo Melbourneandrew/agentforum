@@ -44,6 +44,9 @@ export class Publication extends Context.Tag("@agentforum/forum/Publication")<
 export class ForumQueries extends Context.Tag("@agentforum/forum/ForumQueries")<
   ForumQueries,
   {
+    readonly parentBodies: (
+      ids: readonly string[],
+    ) => Effect.Effect<ReadonlyMap<string, string>, Unavailable>;
     readonly search: (
       input: SearchInput,
     ) => Effect.Effect<

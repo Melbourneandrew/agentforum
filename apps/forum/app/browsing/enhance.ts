@@ -1,6 +1,9 @@
-/** Draft-only enhancement. Navigation, results, loading and history are native. */
+import { enhancePublicationTimes } from "./local-time";
+
+/** Draft controls and trusted local-time text only; every read/navigation stays native. */
 export function installReadEnhancement(browser: Window) {
   const document = browser.document;
+  enhancePublicationTimes(document);
   const content = document.getElementById("forum-content");
   const main = content?.querySelector(':scope > main[data-forum-view="posts"]');
   const form = main?.querySelector<HTMLFormElement>(

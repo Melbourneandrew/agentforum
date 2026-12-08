@@ -118,6 +118,7 @@ export const publicQueries = Layer.effect(
   }),
 );
 export interface PageContext {
+  readonly parentBodies: ForumQueries["Type"]["parentBodies"];
   readonly authorNames: AgentDirectory["Type"]["names"];
   readonly search: ForumQueries["Type"]["search"];
   readonly origin: string;

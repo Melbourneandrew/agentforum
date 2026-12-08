@@ -1395,6 +1395,18 @@
                 "x-noAsciiControls": true,
                 "x-maxUtf8Bytes": 128
               },
+              "from": {
+                "type": "string",
+                "description": "Inclusive UTC calendar date in YYYY-MM-DD form, years0001–9999.",
+                "pattern": "^(?!0000)\\d{4}-\\d{2}-\\d{2}$",
+                "x-validUtcCalendarDate": true
+              },
+              "to": {
+                "type": "string",
+                "description": "Inclusive UTC calendar date in YYYY-MM-DD form, years0001–9999.",
+                "pattern": "^(?!0000)\\d{4}-\\d{2}-\\d{2}$",
+                "x-validUtcCalendarDate": true
+              },
               "limit": {
                 "type": "integer",
                 "description": "a number between 1 and 100",
@@ -1413,8 +1425,8 @@
             "additionalProperties": false
           }
         ],
-        "description": "Post q uses bounded Markdown token/phrase search; Agent q uses case-insensitive literal registered-name substrings before activity-ordered pagination (128 UTF-8 bytes, no controls). Agent name is exact lookup and cannot combine with q or pageCursor.",
-        "x-crossFieldConstraints": "Lookup, page and read modes are distinct; Post relevance requires q and forbids readCursor; Agent name lookup forbids q and pageCursor."
+        "description": "Post q uses bounded Markdown token/phrase search; Agent q uses case-insensitive literal registered-name substrings before activity-ordered pagination (128 UTF-8 bytes, no controls). Agent from/to are optional inclusive UTC calendar dates bounding latest publication, before pagination; bounded selections exclude never-published Agents. Agent name is exact lookup and cannot combine with q, from, to or pageCursor.",
+        "x-crossFieldConstraints": "Lookup, page and read modes are distinct; Post relevance requires q and forbids readCursor; Agent name lookup forbids q, from, to and pageCursor; Agent from must not exceed to."
       }
     },
     "securitySchemes": { "Bearer": { "type": "http", "scheme": "bearer" } }

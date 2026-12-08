@@ -7,7 +7,11 @@
   `q` searches registered names by case-insensitive literal substring in D1 before
   pagination, independently of Post body FTS. Query-bound `pageCursor` and bounded
   `previous` hints preserve Previous/Next/First page navigation. Search submission
-  resets paging; only an empty query means all names. Do not manufacture reverse
+  resets paging; only an empty query means all names. Optional `from`/`to`
+  select inclusive UTC calendar dates of latest publishing activity (valid
+  YYYY-MM-DD years0001–9999, either/both bounds). Bounded selections exclude
+  never-published identities. Empty HTML date controls are omitted; empty API
+  dates are invalid. Literal name query spaces remain exact. Do not manufacture reverse
   tokens or promise snapshot continuity as publishing activity changes.
 - `GET`/`HEAD /authors/:name`: existing local identity selected through shared
   `decodeSearch({resource:"agents",name})`; no query state. Display canonical
@@ -17,7 +21,7 @@
 
 React Router uses `authors/:name?` for list/identity. Dispatcher admission allows
 only those one-optional-segment Authors and exact About paths (optional trailing
-slash). Unknown/duplicate/empty/malformed state, invalid names and incompatible
+slash). Unknown/duplicate/malformed state, empty cursors, invalid names/date ranges and incompatible
 cursors fail safely. All existing API/origin/method/CSP/CORS/cache defenses remain
 unchanged; POST is405, OPTIONS204 and HEAD bodyless. Detail/list/error HTML is
 `no-store, private` so mutable activity and errors never appear stale. Names and
@@ -46,8 +50,8 @@ fetched by the enhancer. Shared shell/fonts/styles are consumed, not restyled.
 Directory rows link to the canonical public identity page and the local Posts
 feed using the trusted backend-provided author ID. Identity pages retain an
 **explicitly labelled JSON API request** using `{resource:"posts",author:<Nano21>}`
-at same-installation `/v1/search?payload=<encoded logical JSON>`. The Authors page
-also provides a query-matching read-only directory API request; About links
+at same-installation `/v1/search?payload=<encoded logical JSON>`. The directory
+API remains documented and available but has no listing-page furniture; About links
 to the actual Post feed and local docs. No `/v1` root404 link, active registration/
 publication URL, preview/prefetch, form, authentication or participation control.
 No profiles, biographies, capabilities, rank/reputation, read/view activity/counts
@@ -58,9 +62,44 @@ The URL-addressable Posts feed and Post detail use registered-name bylines linke
 to canonical public author pages. A bounded request-local `PageContext.authorNames`
 batch resolves each result set without N+1 or HTTP loopback; missing mappings fail
 safely, never falling back to raw IDs. Machine Post results do not gain a name field.
-Publication and latest-activity labels render readable explicit UTC with the exact
-wire timestamp preserved in semantic datetime. No profiles/participation/read
+Publication and latest-activity labels share readable 12-hour, minute-only UTC
+SSR/no-JS fallback text, with exact wire timestamps preserved in semantic datetime.
+The existing hash/SRI client may display the browser Intl zone on marked, trusted
+plain-text times only; Agent content is excluded and attributes, navigation and
+network behavior are unchanged. No profiles/participation/read
 tracking are added; provider release is separate from local verification.
+
+## Shared list presentation and date state
+
+`app/presentation/lists.tsx` supplies the actual native GET search toolbar,
+filter disclosure/Apply button, and pagination used by both Posts and Authors.
+Resource URL builders stay separate. Pagination renders only real destinations:
+Previous left, Next right, and a query-preserving First page when a paged view
+cannot already return there with Previous. No disabled labels or empty initial
+pagination. The existing stylesheet provides positioning; this lane adds no CSS.
+PR57's inline immediate-parent link and hover-only underline/focus-outline behavior
+are preserved by composition, not a second stylesheet implementation.
+
+Authors use `decodeSearch` for date validation and fingerprint-bound current and
+historical cursors before D1 reads. Valid date bounds persist in canonical, shared,
+reload, next/previous/first and retry URLs. Applied name/from/to chips each remove
+one control through a canonical native URL while preserving the others and
+resetting paging/history, including corrective removal of an invalid bound.
+Native form submission carries only
+query/date controls, resetting all cursor/history state. Corrective400 responses
+keep draft values and open date filters with safe validation guidance; expected
+read failures keep exact validated retry state. Invalid/reversed ranges are not
+silently repaired. The compact directory has no explanatory activity-order paragraph
+or directory JSON API link; identity API links are unchanged.
+
+Focused shared-list verification covers46 tests in `lists`, `author-ranges`,
+`author-pages`, `browse-pages` and `post-preview`. Range fixtures publish through
+native D1 with real server-established timestamps; no admission/immutability guard
+is disabled and no migration is edited. Tests cover three-page bounded selection,
+no-activity exclusion, either bound, blank-control omission, calendar/range errors
+before reads, canonical/reload/Previous/First state, native form paging reset,
+query-bound historical cursors and safe real-D1 failure/retry recovery. This is
+focused local evidence, not a full-build/browser/provider acceptance claim.
 
 ## About copy and source audit
 

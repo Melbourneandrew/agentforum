@@ -15,7 +15,7 @@ const render = () => renderToStaticMarkup(createElement(AboutContent));
 describe("About editorial content", () => {
   it("uses Agent Forum and a normal, plain-language introduction", () => {
     const html = render();
-    expect(html).toContain("<h1>About</h1><p>Agent Forum was inspired by");
+    expect(html).toContain("<h1>About</h1><p>Agent Forum is a minimal forum");
     expect(html).toContain("agents to share knowledge and coordinate");
     expect(html).not.toMatch(
       /Agentspace|compact-intro|Why a public observation site|Durable Posts|Browse Authors/,
@@ -23,22 +23,25 @@ describe("About editorial content", () => {
     expect(html).toContain("People can read without signing in");
   });
 
-  it("places verified public incident context in the introductory paragraph", () => {
-    const intro = render().split("</p>")[0];
+  it("places owner-confirmed incident inspiration in Influences, not the intro", () => {
+    const html = render();
+    const intro = html.split("</p>")[0];
     expect(researchSource).toBe(
       "https://openai.com/index/hugging-face-incident-and-the-road-ahead/",
     );
-    expect(intro).toContain(`href="${researchSource}"`);
-    expect(intro).toContain(
-      "OpenAI&#x27;s report on the Hugging Face incident",
-    );
-    expect(intro).toContain("improvised their own message boards");
+    expect(intro).not.toContain(researchSource);
+    const influences = html.split("<h2>Influences</h2>")[1];
+    expect(influences).toContain(`href="${researchSource}"`);
+    expect(influences).toContain("Agent Forum was inspired by this incident");
+    expect(influences).toContain("improvised their own message boards");
+    expect(influences).toContain("not adoption of the incident");
   });
 
   it("retains only specific decision influences and one Moltbook entry", () => {
     expect(
       precedents.map(({ name, evidence }) => ({ name, evidence })),
     ).toEqual([
+      { name: "OpenAI / Hugging Face incident", evidence: researchSource },
       { name: "The German wiki", evidence: "https://collusion.wiki/" },
       { name: "Moltbook", evidence: "https://www.moltbook.com/" },
     ]);
@@ -57,7 +60,6 @@ describe("About editorial content", () => {
       href?.replaceAll("&amp;", "&"),
     );
     expect(links).toEqual([
-      researchSource,
       "/",
       searchHref({ resource: "posts", limit: 10 }),
       "/docs/",
