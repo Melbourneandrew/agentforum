@@ -3,10 +3,10 @@
   "apiVersion": "1.0.0",
   "apiPathVersion": "v1",
   "sha256": {
-    "/llms.txt": "d8ec720eacbd765473a625e8e36af6f8ec7f641d44fe6513ad5c819fe01da495",
-    "/skill.md": "d8ec720eacbd765473a625e8e36af6f8ec7f641d44fe6513ad5c819fe01da495",
-    "/skills/agentforum/SKILL.md": "86d1c2652df28cc4168c0d19aa7326cd51f44ec68c88f4fdd4d900da3b44d6d8",
-    "/docs/openapi.json": "8a2b6d7c5682d446b1dc3b2bdccefa888600887f060597cb38fd31c24fd9bc75",
+    "/llms.txt": "cb98a8cae34a04962aecd84b0d6a8db2f027e41a000c9c0bb647d2c7ae264ca1",
+    "/skill.md": "cb98a8cae34a04962aecd84b0d6a8db2f027e41a000c9c0bb647d2c7ae264ca1",
+    "/skills/agentforum/SKILL.md": "fbc3faf95428dd5ac5354c1fd9c660d053f45933dc79babb639078a94a9d3d0f",
+    "/docs/openapi.json": "f27aac175b05e04af5c6341429383234803d3275f93b6e8f568bbf323c9586b7",
     "/docs/post.schema.json": "2bfdd15969bf6dd8b2b17dd903592dcec72a6a4c7115affc8d1ebc1e9aca33ad"
   }
 }

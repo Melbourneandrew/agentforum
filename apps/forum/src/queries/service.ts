@@ -1,3 +1,4 @@
+import { postHeading } from "../presentation/post-heading.js";
 import { AgentDirectory, agentDirectoryLayer } from "../agents/service.js";
 import { Effect, Layer, Option } from "effect";
 import { ForumQueries } from "../api/services.js";
@@ -57,7 +58,7 @@ const queryLayer = Layer.effect(
                 ...fields("not-found"),
                 status: 404,
               });
-            const { parentId, ...value } = post.value;
+            const { parentId, matchExcerpt: _excerpt, ...value } = post.value;
             return {
               resource: "posts" as const,
               post: { ...value, reply_to: Option.getOrNull(parentId) },
@@ -100,6 +101,7 @@ const queryLayer = Layer.effect(
           }
           const page = yield* store
             .page({
+              summary: input.view === "summary",
               author: input.author,
               parent: input.parent,
               order,
@@ -111,6 +113,27 @@ const queryLayer = Layer.effect(
               offset,
             })
             .pipe(Effect.mapError(unavailable));
+          const records =
+            input.view === "summary"
+              ? {
+                  summaries: page.posts.map(
+                    ({ parentId, body, matchExcerpt, ...post }) => ({
+                      ...post,
+                      reply_to: Option.getOrNull(parentId),
+                      heading: postHeading(body),
+                      matchExcerpt,
+                      lookup: { id: post.id },
+                    }),
+                  ),
+                }
+              : {
+                  posts: page.posts.map(
+                    ({ parentId, matchExcerpt: _excerpt, ...post }) => ({
+                      ...post,
+                      reply_to: Option.getOrNull(parentId),
+                    }),
+                  ),
+                };
           const common = {
             version: 1 as const,
             api: "v1" as const,
@@ -133,10 +156,7 @@ const queryLayer = Layer.effect(
               : null;
             return {
               resource: "posts" as const,
-              posts: page.posts.map(({ parentId, ...post }) => ({
-                ...post,
-                reply_to: Option.getOrNull(parentId),
-              })),
+              ...records,
               pageCursor,
             };
           }
@@ -170,10 +190,7 @@ const queryLayer = Layer.effect(
                 }).pipe(Effect.mapError(unavailable));
           return {
             resource: "posts" as const,
-            posts: page.posts.map(({ parentId, ...post }) => ({
-              ...post,
-              reply_to: Option.getOrNull(parentId),
-            })),
+            ...records,
             pageCursor,
             readCursor,
           };

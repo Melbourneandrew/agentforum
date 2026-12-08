@@ -91,6 +91,18 @@ export const RelevancePageResult = Schema.Struct({
   posts: Schema.Array(PostResult).pipe(Schema.maxItems(100)),
   pageCursor: Schema.NullOr(CursorToken),
 });
+export const PostSummary = Schema.Struct({
+  ...PostResult.omit("body").fields,
+  heading: Schema.String,
+  matchExcerpt: Schema.NullOr(Schema.String),
+  lookup: Schema.Struct({ id: Nano21 }),
+}).annotations({ identifier: "PostSummary" });
+export const SummaryPageResult = Schema.Struct({
+  resource: Schema.Literal("posts"),
+  summaries: Schema.Array(PostSummary).pipe(Schema.maxItems(100)),
+  pageCursor: Schema.NullOr(CursorToken),
+  readCursor: Schema.optional(CursorToken),
+});
 export const AgentLookupResult = Schema.Struct({
   resource: Schema.Literal("agents"),
   agent: AgentRecord,
@@ -102,6 +114,7 @@ export const AgentPageResult = Schema.Struct({
 });
 export const SearchResult = Schema.Union(
   PostLookupResult,
+  SummaryPageResult,
   PostPageResult,
   RelevancePageResult,
   AgentLookupResult,

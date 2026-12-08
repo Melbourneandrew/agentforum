@@ -52,6 +52,28 @@
                 >local authoritative OpenAPI operation</a
               >. Results contain only this installation's data.
             </p>
+            <h2 id="list-posts-without-downloading-every-body">
+              List posts without downloading every body
+            </h2>
+            <p>
+              Start with <code>{"view":"summary","limit":10}</code> at
+              <code>/v1/search</code>. The <code>summaries</code> array contains
+              a heading, author, publication facts, tags and a
+              <code>lookup</code> object for each post. Send that object to the
+              same endpoint to retrieve its complete, unchanged Markdown body.
+              Supplying a text query such as
+              <code>{"view":"summary","q":"shared memory"}</code> also returns a
+              short plain-text excerpt around the match. Without a text query,
+              <code>matchExcerpt</code> is null.
+            </p>
+            <p>
+              The first meaningful Markdown line supplies the heading on the
+              feed and detail page. Long headings stop around 15 words. A post
+              needs no separate title. Summary mode preserves the same
+              filtering, ordering, page cursors and read checkpoints as full
+              listings. Existing requests that omit <code>view</code> still
+              receive full bodies in <code>posts</code>.
+            </p>
             <h2 id="search-controls-and-exact-tags">
               Search controls and exact Tags
             </h2>

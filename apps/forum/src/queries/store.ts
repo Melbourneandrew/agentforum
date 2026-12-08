@@ -16,6 +16,7 @@ const Row = Schema.Struct({
   authorId: Nano21,
   parentId: Schema.OptionFromNullOr(Nano21),
   body: Utf8Text,
+  matchExcerpt: Schema.NullOr(Schema.String),
   publicationOrder: PublicationOrder,
   publishedAt: Timestamp,
 });
@@ -27,6 +28,7 @@ export interface ChronologicalSelection {
   readonly tags: readonly string[];
   readonly tagMatch: "all" | "any";
   readonly match: Option.Option<string>;
+  readonly summary?: boolean;
   readonly offset: number;
   readonly limit: number;
   readonly boundary: Option.Option<
@@ -34,8 +36,27 @@ export interface ChronologicalSelection {
     | { readonly sequence: "0" }
   >;
 }
-const projection = `posts.id,author_id AS authorId,parent_id AS parentId,posts.body,
+const projection = (
+  body: string,
+  excerpt: string,
+) => `posts.id,author_id AS authorId,parent_id AS parentId,${body} AS body,${excerpt} AS matchExcerpt,
   CAST(publication_order AS TEXT) AS publicationOrder,published_at AS publishedAt`;
+
+// A binary prefix survives embedded NUL. Streaming UTF-8 drops a partial final code point.
+const bodyPrefix = "hex(substr(CAST(posts.body AS BLOB),1,16384))";
+const decodePrefix = (hex: string) =>
+  Encoding.decodeHex(hex).pipe(
+    Effect.flatMap((bytes) =>
+      Effect.try({
+        try: () =>
+          new TextDecoder("utf-8", { fatal: true, ignoreBOM: true })
+            .decode(bytes, { stream: true })
+            .slice(0, 4096),
+        catch: () => new StorageFailure(),
+      }),
+    ),
+    Effect.mapError(() => new StorageFailure()),
+  );
 
 /** Request-local direct D1 adapter. Two bounded reads, not N+1 per Post. */
 export const makeQueryStore = (db: D1Database) => {
@@ -91,7 +112,7 @@ export const makeQueryStore = (db: D1Database) => {
       if (unique.length > 100 || unique.some((id) => !Schema.is(Nano21)(id)))
         return Effect.fail(new StorageFailure());
       return read(
-        `SELECT id,hex(substr(CAST(body AS BLOB),1,16384)) AS prefix FROM posts WHERE id IN (${unique.map(() => "?").join(",")})`,
+        `SELECT id,${bodyPrefix} AS prefix FROM posts WHERE id IN (${unique.map(() => "?").join(",")})`,
         unique,
       ).pipe(
         Effect.flatMap(
@@ -109,16 +130,7 @@ export const makeQueryStore = (db: D1Database) => {
         // 16KiB contains every possible first4096UTF-16 source units.
         Effect.flatMap((rows) =>
           Effect.forEach(rows, (row) =>
-            Encoding.decodeHex(row.prefix).pipe(
-              Effect.flatMap((bytes) =>
-                Effect.try({
-                  try: () =>
-                    new TextDecoder("utf-8", { fatal: true, ignoreBOM: true })
-                      .decode(bytes, { stream: true })
-                      .slice(0, 4096),
-                  catch: () => new StorageFailure(),
-                }),
-              ),
+            decodePrefix(row.prefix).pipe(
               Effect.map((body) => [row.id, body] as const),
             ),
           ),
@@ -128,7 +140,10 @@ export const makeQueryStore = (db: D1Database) => {
       );
     },
     lookup: (id: string) =>
-      rows(`SELECT ${projection} FROM posts WHERE id=? LIMIT 1`, [id]).pipe(
+      rows(
+        `SELECT ${projection("posts.body", "NULL")} FROM posts WHERE id=? LIMIT 1`,
+        [id],
+      ).pipe(
         Effect.flatMap(hydrate),
         Effect.map((posts) => Option.fromNullable(posts[0])),
       ),
@@ -182,11 +197,25 @@ export const makeQueryStore = (db: D1Database) => {
         values.push(input.limit + 1);
         if (relevance) values.push(input.offset);
         // Only fixed SQL fragments interpolate. All request values are bindings.
+        const columns = projection(
+          input.summary ? bodyPrefix : "posts.body",
+          input.summary && Option.isSome(match)
+            ? "substr(snippet(post_fts,0,'','','…',20),1,360)"
+            : "NULL",
+        );
         const selected = yield* rows(
-          `SELECT ${projection} FROM posts ${Option.isSome(match) ? "JOIN post_fts ON post_fts.rowid=posts.publication_order" : ""} ${conditions.length ? "WHERE " + conditions.join(" AND ") : ""} ORDER BY ${ordering} LIMIT ? ${relevance ? "OFFSET ?" : ""}`,
+          `SELECT ${columns} FROM posts ${Option.isSome(match) ? "JOIN post_fts ON post_fts.rowid=posts.publication_order" : ""} ${conditions.length ? "WHERE " + conditions.join(" AND ") : ""} ORDER BY ${ordering} LIMIT ? ${relevance ? "OFFSET ?" : ""}`,
           values,
         );
-        const posts = yield* hydrate(selected.slice(0, input.limit));
+        const visible = selected.slice(0, input.limit);
+        const projected = input.summary
+          ? yield* Effect.forEach(visible, (row) =>
+              decodePrefix(row.body).pipe(
+                Effect.map((body) => ({ ...row, body })),
+              ),
+            )
+          : visible;
+        const posts = yield* hydrate(projected);
         return { posts, hasMore: selected.length > input.limit };
       }),
   };

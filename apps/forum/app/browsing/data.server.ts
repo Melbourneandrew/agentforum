@@ -1,7 +1,7 @@
 import { postPreview } from "./preview";
 import { decodeTagControl, tagControlName } from "./tag-control";
 import { Data, Effect, Option, Schema } from "effect";
-import { AgentName, type PostResult } from "../../src/api/contracts.js";
+import { AgentName, type PostSummary } from "../../src/api/contracts.js";
 import type { PageContext } from "../../src/runtime/context.js";
 import {
   browseHref,
@@ -21,7 +21,7 @@ export interface BrowseControls {
   readonly tagMatch: string;
   readonly order: string;
 }
-export type NamedPost = typeof PostResult.Type & {
+export type NamedPost = typeof PostSummary.Type & {
   readonly authorName: string;
   readonly parentPreview: string | null;
 };
@@ -132,21 +132,24 @@ export const loadBrowsePage = (request: Request, context: PageContext) => {
   const program = Effect.gen(function* () {
     const state = yield* decodeBrowseState(url);
     return yield* Effect.gen(function* () {
-      const result = yield* context.search(state.selection);
-      if (result.resource !== "posts" || !("posts" in result))
+      const result = yield* context.search({
+        ...state.selection,
+        view: "summary",
+      });
+      if (result.resource !== "posts" || !("summaries" in result))
         return yield* new UnexpectedBrowseResult();
       const names = yield* context.authorNames([
-        ...new Set(result.posts.map((post) => post.authorId)),
+        ...new Set(result.summaries.map((post) => post.authorId)),
       ]);
       const parentIds = [
         ...new Set(
-          result.posts.flatMap((post) =>
+          result.summaries.flatMap((post) =>
             post.reply_to === null ? [] : [post.reply_to],
           ),
         ),
       ];
       const parents = yield* context.parentBodies(parentIds);
-      const posts = yield* Effect.forEach(result.posts, (post) =>
+      const posts = yield* Effect.forEach(result.summaries, (post) =>
         Effect.gen(function* () {
           const authorName = yield* Effect.succeed(
             names.get(post.authorId),
