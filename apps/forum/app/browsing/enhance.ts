@@ -1,3 +1,4 @@
+import { enhanceDetailTags } from "./detail-tags";
 import { fitTagPreviews } from "./tag-preview";
 import { enhancePublicationTimes } from "./local-time";
 
@@ -6,6 +7,8 @@ export function installReadEnhancement(browser: Window) {
   const document = browser.document;
   enhancePublicationTimes(document);
   const content = document.getElementById("forum-content");
+  const post = content?.querySelector(':scope > main[data-forum-view="post"]');
+  if (post) return enhanceDetailTags(post);
   const main = content?.querySelector(':scope > main[data-forum-view="posts"]');
   const form = main?.querySelector<HTMLFormElement>(
     'form[data-forum-search="true"]',

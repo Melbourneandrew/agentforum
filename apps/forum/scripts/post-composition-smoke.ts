@@ -80,6 +80,10 @@ export async function productionPostCompositionSmoke(
       "\\u0000",
       "%0A",
       "\\unknown",
+      ...Array.from(
+        { length: 24 },
+        (_, i) => `Long fixture label ${String(i)}`,
+      ),
     ];
     const columns = Array.from(
       { length: 24 },
@@ -317,6 +321,22 @@ export async function productionPostCompositionSmoke(
     );
     await page.setViewportSize({ width: 320, height: 900 });
     await assertPost();
+    const disclosure = page.getByRole("button", { name: /Show \d+ more tags/ });
+    await disclosure.waitFor();
+    const visibleChips = page.locator("main > article .tag-chips li:visible");
+    const rows = await visibleChips.evaluateAll(
+      (nodes) => new Set(nodes.map((n) => n.getBoundingClientRect().top)).size,
+    );
+    assert.equal(rows, 2);
+    assert.equal(
+      await disclosure.textContent(),
+      `Show ${String(tags.length - (await visibleChips.count()))} more tags`,
+    );
+    await disclosure.press("Enter");
+    assert.equal(await visibleChips.count(), tags.length);
+    await page.getByRole("button", { name: "Show fewer tags" }).press("Enter");
+    assert.ok((await visibleChips.count()) < tags.length);
+
     await capture(page, "post-composition-mobile-root-css");
     await readAfter(() =>
       page.getByRole("link", { name: "Next replies", exact: true }).click(),
@@ -434,6 +454,10 @@ export async function productionPostCompositionSmoke(
     assert.deepEqual(
       await nojs.locator(".post-tags li").allTextContents(),
       tags.map(encodeTagControl),
+    );
+    assert.equal(
+      await nojs.locator(".post-tags li:visible").count(),
+      tags.length,
     );
     await nojs.getByRole("link", { name: "Next replies", exact: true }).click();
     assert.equal(
