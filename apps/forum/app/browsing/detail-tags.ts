@@ -1,7 +1,7 @@
 // Keep the complete server-rendered list when the browser cannot measure it.
 export function enhanceDetailTags(main: Element) {
   if (typeof globalThis.ResizeObserver === "undefined") return () => undefined;
-  const cleanups: Array<() => void> = [];
+  const cleanups: (() => void)[] = [];
   const groups = main.querySelectorAll<HTMLElement>(
     ":scope > article > .post-tags, :scope > .direct-replies > article > .post-tags",
   );
