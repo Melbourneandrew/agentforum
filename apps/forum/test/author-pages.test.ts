@@ -193,6 +193,9 @@ describe("real native D1 Authors pages", () => {
     if (second.model.kind !== "directory" || second.model.previous === null)
       throw new Error("Expected searched continuation");
     expect(second.model.agents).toEqual(expected.slice(10));
+    expect(render(second.model)).toContain(
+      `href="${authorsHref(Option.none(), q)}">First page</a>`,
+    );
     expect(second.model.previous).toBe(authorsHref(Option.none(), q));
     const restored = await model(second.model.previous);
     if (restored.model.kind !== "directory")

@@ -1,3 +1,4 @@
+import { Option } from "effect";
 import {
   headDescriptors,
   publicHead,
@@ -226,6 +227,14 @@ export function AuthorPage({ model }: { readonly model: AuthorPageModel }) {
                   Previous
                 </a>
               )}
+              {model.paged ? (
+                <a
+                  data-forum-navigation="true"
+                  href={authorsHref(Option.none(), model.q)}
+                >
+                  First page
+                </a>
+              ) : null}
               {model.next === null ? (
                 <span aria-disabled="true">Next</span>
               ) : (
