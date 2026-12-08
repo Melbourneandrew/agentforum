@@ -171,7 +171,8 @@ export async function productionLocalTimeSmoke(
               html.includes(expectedPublicationLabel(ssrDatetime)),
               "Wire SSR is always a complete readable UTC fallback before local enhancement",
             );
-            assert.ok(html.includes(`datetime="${ssrDatetime}"`));
+            // React serializes dateTime with this spelling; HTML attribute names are case-insensitive.
+            assert.ok(html.includes(`dateTime="${ssrDatetime}"`));
             assert.ok(
               (response.headers()["content-security-policy"] ?? "").includes(
                 `script-src '${readClient.integrity}'`,
