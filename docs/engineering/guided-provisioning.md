@@ -20,7 +20,7 @@ This change owns root README and new `scripts/delivery` modules/tests only. No p
 
 Root files remain owned by the parent integration owner. Before qualifying the README button/Workers Builds path, integrate and verify these bounded changes:
 
-1. Add root plan/provision aliases pointing to `pnpm exec tsx scripts/delivery/main.ts` if desired; retain the direct root CLI invocation documented in README. Do not add a deployment-success alias until WO-34 exists.
+1. Add root plan/provision aliases pointing to `pnpm exec tsx scripts/delivery/main.ts` if desired; retain the direct root CLI invocation documented below. Do not add a deployment-success alias until WO-34 exists.
 2. Wire installation-specific resolved `DB` identity and `CANONICAL_ORIGIN` into the authoritative **complete** root Worker build/deploy target without committing resource IDs. Root currently has `workers_dev: false` and must remain disabled globally. Only an explicitly authorized lifecycle execution may derive an installation-specific complete built target with workers.dev enabled, preserving all asset/API routing, compatibility/security settings and migration paths. Do not deploy merely to test that patch.
 3. Demonstrate the official button/Workers Builds native D1 create-or-bind/resolved-identity handoff into the ordered release lifecycle. The provider button does **not** call this CLI automatically. Do not wire a plain `wrangler deploy` that can activate ahead of migrations, or blindly add `--confirm` in an unattended build. Initial source/account/resource/paid-resource authorization and confirmation must be genuine.
 4. WO-34 consumes the retained identity, serializes releases, records source revision/version, verifies complete build/contracts, applies native versioned migrations before activation and performs origin-correct complete-app readiness. No initial runtime secrets, registry or foreign seed data. Custom-domain changes must keep workers.dev usable. No telemetry-boundary change is needed.
@@ -102,3 +102,38 @@ pnpm build
 ```
 
 Tests use a throwing ambient `fetch`, explicitly injected HTTP fixtures and real disposable local identity files. They exercise request/schema rejection, missing confirmations, cancellation, source/account authorization gates, Cloudflare envelopes/statuses/paths/payloads, create versus bind, retained ID and origin, conflicting Worker bindings, uncertain-create recovery, locked/corrupt/symlinked state, durable-intent failure and non-ready results. They do not run provider CLI commands, execute remote SQL, probe a live workers.dev URL or count skipped checks as provider proof.
+
+## Provision a Worker and D1
+
+Prepare an **installation-specific request file outside the checkout**. Fill the account ID from the existing authorized provider owner; this script does not discover accounts or log in. For new storage use this shape (angle-bracket values must be replaced):
+
+```json
+{
+  "accountId": "<owner-authorized-account-id>",
+  "workerName": "my-forum",
+  "databaseName": "my-forum-data",
+  "storage": { "mode": "create" }
+}
+```
+
+For an existing D1, use `"storage": { "mode": "bind", "databaseId": "<returned-d1-uuid>" }` instead. Bind requires the database's exact ID **and name** in that account. An existing Worker must already bind exactly that D1 as `DB`; conflicting names/bindings are refused rather than overwritten.
+
+This command is **local-only**: it validates the request and prints the intended target; it never constructs a provider client, reads a credential, creates a journal or reports installation success:
+
+```sh
+pnpm exec tsx scripts/delivery/main.ts plan --request /absolute/owner-path/forum-request.json
+```
+
+The following command provisions remote resources. Only the installation owner should run it with explicit source/account/resource authorization and a securely supplied scoped `CLOUDFLARE_API_TOKEN`. Do not paste credentials into commands, request files, chat or the repository. No interactive login or automatic permission expansion is attempted.
+
+```sh
+# Reads Cloudflare resources and may create D1.
+pnpm exec tsx scripts/delivery/main.ts provision \
+  --request /absolute/owner-path/forum-request.json \
+  --identity /absolute/owner-path/forum-identity.json \
+  --allow-provider --source-authorized --confirm
+```
+
+The existing identity directory must be outside the repository, not symlinked. Keep the mode0600 identity journal durably backed up with installation configuration; it contains resource identities, not credentials. The CLI refuses concurrent use of the same journal. `--cancel`, missing confirmations, denied permissions, invalid inputs and provider failures exit unsuccessfully with stage-specific recovery; no installation-complete result is returned. Authorization flags are explicit owner attestations, **not proof that provider grants or source access work**.
+
+A successful provisioning result hands the exact Worker name, `DB` identity, migrations directory, `workers_dev: true` and trusted `CANONICAL_ORIGIN` to the release layer. It does **not** write root Wrangler configuration, migrate, deploy or probe readiness. Do not replace the resolved ID with a shared value in source control. The authorized owner lifecycle consumes that identity and derives an installation-specific complete built target with workers.dev enabled; do not globally enable the root target. The official button and this provisioning CLI are distinct entry paths, not interchangeable implementations.
