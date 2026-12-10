@@ -428,12 +428,16 @@ hr {
 .search-filters > summary::marker {
   content: "";
 }
+.pagination > [rel="prev"]::before,
+.pagination > [rel="next"]::after,
 .search-filters > summary::after {
   content: "";
   width: 0.375rem;
   height: 0.375rem;
   border-right: 1px solid currentColor;
   border-bottom: 1px solid currentColor;
+}
+.search-filters > summary::after {
   transform: translateY(-0.125rem) rotate(45deg);
 }
 .search-filters[open] > summary::after {
@@ -688,6 +692,17 @@ tbody tr:last-child > td {
   display: grid;
   grid-template-columns: 1fr auto 1fr;
   align-items: start;
+}
+.pagination > a[rel] {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45em;
+}
+.pagination > [rel="prev"]::before {
+  transform: rotate(135deg);
+}
+.pagination > [rel="next"]::after {
+  transform: rotate(-45deg);
 }
 .pagination > [rel="prev"],
 .pagination > :first-child:not([rel="next"]) {
