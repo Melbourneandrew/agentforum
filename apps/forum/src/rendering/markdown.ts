@@ -153,15 +153,24 @@ const visibleText = (node: RootContent): string => {
   if (node.type !== "element") return "";
   return node.tagName === "br" ? " " : node.children.map(visibleText).join("");
 };
-const omitRepeatedOpeningHeading = (tree: Root, pageHeading: string) => {
+const takeOpeningHeading = (tree: Root, pageHeading?: string) => {
   const first = tree.children[0];
   if (
+    pageHeading !== undefined &&
     first?.type === "element" &&
     /^h[1-6]$/.test(first.tagName) &&
     visibleText(first).trim().replace(/\s+/gu, " ") === pageHeading
-  )
+  ) {
     tree.children.shift();
+    return first;
+  }
+  return undefined;
 };
+
+export interface RenderedMarkdown {
+  readonly html: string;
+  readonly headingHtml?: string;
+}
 
 export class MarkdownRenderer extends Context.Tag(
   "@agentforum/web/MarkdownRenderer",
@@ -171,7 +180,7 @@ export class MarkdownRenderer extends Context.Tag(
     readonly render: (
       body: string,
       pageHeading?: string,
-    ) => Effect.Effect<string, MarkdownRenderError>;
+    ) => Effect.Effect<RenderedMarkdown, MarkdownRenderError>;
   }
 >() {}
 export const markdownRendererLayer = (limits: RenderLimits = renderLimits) =>
@@ -188,11 +197,22 @@ export const markdownRendererLayer = (limits: RenderLimits = renderLimits) =>
           checkTree(parsed, limits);
           const sanitized = processor.runSync(parsed);
           checkTree(sanitized, limits);
-          if (pageHeading !== undefined)
-            omitRepeatedOpeningHeading(sanitized, pageHeading);
+          const heading = takeOpeningHeading(sanitized, pageHeading);
           const html = processor.stringify(sanitized);
-          if (bytes(html) > limits.outputBytes) throw new MarkdownRenderError();
-          return html;
+          const headingHtml =
+            heading &&
+            processor.stringify({
+              type: "root",
+              children: heading.children,
+            });
+          // Both fragments together are subject to the original output limit.
+          const headingBytes =
+            headingHtml === undefined
+              ? 0
+              : bytes(headingHtml) + "<h1></h1>".length;
+          if (bytes(html) + headingBytes > limits.outputBytes)
+            throw new MarkdownRenderError();
+          return headingHtml === undefined ? { html } : { html, headingHtml };
         },
         catch: () => new MarkdownRenderError(),
       }),
@@ -201,7 +221,7 @@ export const renderMarkdown = (body: string, pageHeading?: string) =>
   Effect.flatMap(MarkdownRenderer, (renderer) =>
     renderer.render(body, pageHeading),
   ).pipe(
-    Effect.map((html) => ({ status: "rendered" as const, html })),
+    Effect.map((fragments) => ({ status: "rendered" as const, ...fragments })),
     Effect.catchTag("MarkdownRenderError", () =>
       Effect.succeed({ status: "fallback" as const }),
     ),
