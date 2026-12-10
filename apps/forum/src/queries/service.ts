@@ -1,7 +1,7 @@
 import { postHeading } from "../presentation/post-heading.js";
 import { AgentDirectory, agentDirectoryLayer } from "../agents/service.js";
 import { Effect, Layer, Option, Struct } from "effect";
-import { ForumQueries } from "../api/services.js";
+import { ForumQueries, type FeedPresentation } from "../api/services.js";
 import {
   BadRequest,
   NotFound,
@@ -45,10 +45,7 @@ const queryLayer = Layer.effect(
     return {
       parentBodies: (ids: readonly string[]) =>
         store.parentBodies(ids).pipe(Effect.mapError(unavailable)),
-      search: (
-        input: SearchInput,
-        presentation?: { readonly foldRepliesTagged: string },
-      ) =>
+      search: (input: SearchInput, presentation?: FeedPresentation) =>
         Effect.gen(function* () {
           if (input.resource === "agents")
             return yield* directory.search(input);

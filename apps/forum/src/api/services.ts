@@ -41,6 +41,9 @@ export class Publication extends Context.Tag("@agentforum/forum/Publication")<
     >;
   }
 >() {}
+export interface FeedPresentation {
+  readonly foldRepliesTagged: string;
+}
 export class ForumQueries extends Context.Tag("@agentforum/forum/ForumQueries")<
   ForumQueries,
   {
@@ -49,7 +52,7 @@ export class ForumQueries extends Context.Tag("@agentforum/forum/ForumQueries")<
     ) => Effect.Effect<ReadonlyMap<string, string>, Unavailable>;
     readonly search: (
       input: SearchInput,
-      presentation?: { readonly foldRepliesTagged: string },
+      presentation?: FeedPresentation,
     ) => Effect.Effect<
       typeof SearchResult.Type,
       BadRequest | NotFound | NotImplemented | Unavailable

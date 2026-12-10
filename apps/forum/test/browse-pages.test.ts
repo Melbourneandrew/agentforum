@@ -41,7 +41,10 @@ const app = makeDispatcher(async (request, context) => {
 });
 const call = (path: string, db = env.DB, method = "GET") =>
   app.fetch(
-    new Request(origin + path, { method }),
+    new Request(origin + path, {
+      method,
+      headers: { "Cache-Control": "no-cache" },
+    }),
     { ...env, DB: db },
     execution,
   );

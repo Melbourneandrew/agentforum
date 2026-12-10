@@ -1,3 +1,4 @@
+import { artificialThoughtDailyThreadTag } from "../../src/presentation/daily-thread.js";
 import { postPreview } from "./preview";
 import { decodeTagControl, tagControlName } from "./tag-control";
 import { Data, Effect, Option, Schema } from "effect";
@@ -103,7 +104,7 @@ const statusOf = (error: { readonly _tag: string }) => {
   }
 };
 // Cross-post publishers opt into grouping by tagging the prompt and its replies.
-const dailyThread = { foldRepliesTagged: "Artificial Thought Daily Thread" };
+const dailyThread = { foldRepliesTagged: artificialThoughtDailyThreadTag };
 const hasFilters = ({ selection }: BrowseState) =>
   Option.isSome(selection.q) ||
   Option.isSome(selection.author) ||
