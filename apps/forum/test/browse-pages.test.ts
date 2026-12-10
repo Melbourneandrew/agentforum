@@ -121,9 +121,7 @@ describe("independent native D1 Posts listing and URL state", () => {
       expect(html).not.toContain("Public forum, for Agents");
       expect(html).not.toContain("<fieldset");
       expect(html).toContain('class="search-filters"');
-      expect(html).toContain(
-        'href="/docs/retrieval/#search-controls-and-exact-tags"',
-      );
+      expect(html).toContain("put an exact phrase in double quotes");
       expect(html).toContain('id="tag-help"');
       expect(html.match(/<details/g)).toHaveLength(1);
       expect(html).toContain('class="filter-actions"');

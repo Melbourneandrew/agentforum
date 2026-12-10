@@ -101,7 +101,7 @@ export function PostPage({ model }: { readonly model: PostPageModel }) {
         <PostContent entry={entry} />
       </article>
       <section className="direct-replies" aria-label="Direct replies">
-        <SectionHeading>Direct replies</SectionHeading>
+        <SectionHeading>Direct Replies</SectionHeading>
         {replies.kind === "failure" ? (
           <PageState kind="error" retryHref={replies.retryHref}>
             Replies could not be loaded. Please try again.

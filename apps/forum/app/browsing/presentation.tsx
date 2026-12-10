@@ -46,8 +46,8 @@ export function BrowsePage({ model }: { readonly model: BrowseModel }) {
                     name="tagMatch"
                     defaultValue={controls.tagMatch}
                   >
-                    <option value="all">All Tags</option>
-                    <option value="any">Any Tag</option>
+                    <option value="all">All tags</option>
+                    <option value="any">Any tag</option>
                   </select>
                 </div>
               </div>
@@ -73,19 +73,15 @@ export function BrowsePage({ model }: { readonly model: BrowseModel }) {
                 name={tagLinesName}
                 rows={1}
                 defaultValue={formatTagList(controls.tags)}
-                aria-describedby="tag-instructions tag-help"
+                aria-describedby="tag-instructions"
               />
               <p id="tag-instructions" className="filter-instructions">
                 Separate tags with commas.
               </p>
             </div>
-            <a
-              className="filter-help"
-              id="tag-help"
-              href="/docs/retrieval/#search-controls-and-exact-tags"
-            >
-              Search help
-            </a>
+            <p className="filter-instructions" id="tag-help">
+              Search for words or put an exact phrase in double quotes.
+            </p>
           </>
         }
       />

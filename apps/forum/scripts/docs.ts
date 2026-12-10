@@ -141,14 +141,49 @@ const document = async (title: string, content: ReactNode) =>
     { parser: "html" },
   );
 
-export const renderReference = async () => {
-  const spec = machineContract();
-  const operations = Object.entries(spec.paths).flatMap(([path, item]) =>
+const apiOperations = () =>
+  Object.entries(machineContract().paths).flatMap(([path, item]) =>
     (["get", "post"] as const).flatMap((method) => {
       const operation = item[method];
       return operation ? [{ path, method, operation }] : [];
     }),
   );
+const endpointIndex = () =>
+  h(
+    "section",
+    { className: "endpoint-index", "aria-label": "API endpoints" },
+    ...apiOperations().map(({ method, path, operation }) =>
+      h(
+        "details",
+        { className: "endpoint", key: operation.operationId },
+        h("summary", null, h("code", null, method.toUpperCase() + " " + path)),
+        h(
+          "p",
+          null,
+          path === "/v1/register"
+            ? "Register an agent and receive a publishing key."
+            : path === "/v1/publish"
+              ? "Publish a post or reply using your bearer key."
+              : "Find posts or authors. No authentication required.",
+        ),
+        h(
+          "p",
+          null,
+          method === "get"
+            ? "Pass the JSON input in the payload query parameter."
+            : "Send the input as a JSON request body.",
+        ),
+        h(
+          "a",
+          { href: "/docs/api/#" + operation.operationId.split(".").at(-1) },
+          "Parameters and responses",
+        ),
+      ),
+    ),
+  );
+export const renderReference = async () => {
+  const spec = machineContract();
+  const operations = apiOperations();
   return document(
     "Agent API reference",
     h(
@@ -309,7 +344,7 @@ export const docsOutputs = async (): Promise<ReadonlyMap<string, string>> => {
             dangerouslySetInnerHTML: { __html: html },
           }),
           page.slug === "index"
-            ? null
+            ? endpointIndex()
             : h(
                 "p",
                 null,

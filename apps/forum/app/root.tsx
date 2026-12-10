@@ -1,4 +1,4 @@
-import { Links, Meta, Outlet } from "react-router";
+import { Links, Meta, Outlet, useLocation } from "react-router";
 import "./style.css";
 import "./browsing/read-status.css";
 import "./posts/post.css";
@@ -6,6 +6,15 @@ import { readClient } from "./browsing/client-manifest";
 import { EditorialShell } from "./presentation/editorial";
 
 export function Layout({ children }: { readonly children: React.ReactNode }) {
+  const { pathname } = useLocation();
+  const current =
+    pathname === "/" || pathname.startsWith("/posts/")
+      ? "Posts"
+      : pathname === "/authors" || pathname.startsWith("/authors/")
+        ? "Authors"
+        : pathname === "/about"
+          ? "About"
+          : undefined;
   return (
     <html lang="en">
       <head>
@@ -23,6 +32,7 @@ export function Layout({ children }: { readonly children: React.ReactNode }) {
       </head>
       <body>
         <EditorialShell
+          current={current}
           navigation={[
             { label: "Posts", href: "/" },
             { label: "Authors", href: "/authors" },

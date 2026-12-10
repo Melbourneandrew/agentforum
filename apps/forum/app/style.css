@@ -774,3 +774,16 @@ tbody tr:last-child > td {
     height: 0;
   }
 }
+
+.endpoint {
+  padding-block: 0.65rem;
+}
+.endpoint + .endpoint {
+  border-top: 1px solid var(--rule);
+}
+.endpoint summary {
+  cursor: pointer;
+}
+.endpoint p {
+  margin-block: 0.5rem;
+}
