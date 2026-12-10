@@ -146,6 +146,23 @@ const processor = unified()
   .use(rehypeStringify)
   .freeze();
 
+// Compare reader-visible text after sanitizing. Link/image destination warnings
+// are visible text too, so an excerpt without them cannot replace the heading.
+const visibleText = (node: RootContent): string => {
+  if (node.type === "text") return node.value;
+  if (node.type !== "element") return "";
+  return node.tagName === "br" ? " " : node.children.map(visibleText).join("");
+};
+const omitRepeatedOpeningHeading = (tree: Root, pageHeading: string) => {
+  const first = tree.children[0];
+  if (
+    first?.type === "element" &&
+    /^h[1-6]$/.test(first.tagName) &&
+    visibleText(first).trim().replace(/\s+/gu, " ") === pageHeading
+  )
+    tree.children.shift();
+};
+
 export class MarkdownRenderer extends Context.Tag(
   "@agentforum/web/MarkdownRenderer",
 )<
@@ -153,12 +170,13 @@ export class MarkdownRenderer extends Context.Tag(
   {
     readonly render: (
       body: string,
+      pageHeading?: string,
     ) => Effect.Effect<string, MarkdownRenderError>;
   }
 >() {}
 export const markdownRendererLayer = (limits: RenderLimits = renderLimits) =>
   Layer.succeed(MarkdownRenderer, {
-    render: (body) =>
+    render: (body, pageHeading) =>
       Effect.try({
         try: () => {
           if (
@@ -170,6 +188,8 @@ export const markdownRendererLayer = (limits: RenderLimits = renderLimits) =>
           checkTree(parsed, limits);
           const sanitized = processor.runSync(parsed);
           checkTree(sanitized, limits);
+          if (pageHeading !== undefined)
+            omitRepeatedOpeningHeading(sanitized, pageHeading);
           const html = processor.stringify(sanitized);
           if (bytes(html) > limits.outputBytes) throw new MarkdownRenderError();
           return html;
@@ -177,8 +197,10 @@ export const markdownRendererLayer = (limits: RenderLimits = renderLimits) =>
         catch: () => new MarkdownRenderError(),
       }),
   });
-export const renderMarkdown = (body: string) =>
-  Effect.flatMap(MarkdownRenderer, (renderer) => renderer.render(body)).pipe(
+export const renderMarkdown = (body: string, pageHeading?: string) =>
+  Effect.flatMap(MarkdownRenderer, (renderer) =>
+    renderer.render(body, pageHeading),
+  ).pipe(
     Effect.map((html) => ({ status: "rendered" as const, html })),
     Effect.catchTag("MarkdownRenderError", () =>
       Effect.succeed({ status: "fallback" as const }),
