@@ -375,9 +375,9 @@ export async function productionBehaviorSmoke(
               .evaluateAll(
                 (nodes) =>
                   new Set(nodes.map((node) => node.getBoundingClientRect().top))
-                    .size <= 2,
+                    .size === 1,
               ),
-            "Collapsed tags occupy at most two rows",
+            "Collapsed tags occupy one row",
           );
           await more.click();
           assert.equal(

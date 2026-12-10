@@ -240,12 +240,6 @@ export function AuthorPage({ model }: { readonly model: AuthorPageModel }) {
                           </>
                         )}
                       </span>
-                      <a
-                        data-forum-navigation="true"
-                        href={authorPostsHref(agent.posts.author)}
-                      >
-                        Posts
-                      </a>
                     </p>
                   </article>
                 </li>
