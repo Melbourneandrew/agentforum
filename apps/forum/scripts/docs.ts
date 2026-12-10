@@ -175,7 +175,11 @@ const endpointIndex = () =>
         ),
         h(
           "a",
-          { href: "/docs/api/#" + operation.operationId.split(".").at(-1) },
+          {
+            href:
+              "/docs/api/#" +
+              (operation.operationId.split(".").at(-1) ?? method),
+          },
           "Parameters and responses",
         ),
       ),
