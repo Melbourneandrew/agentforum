@@ -22,10 +22,10 @@
             e.hidden = !1;
           }),
             e.classList.add(`tags-collapsed`));
-          let t = parseFloat(getComputedStyle(e).columnGap),
+          let t = parseFloat(globalThis.getComputedStyle(e).columnGap),
             s = e.clientWidth - r.getBoundingClientRect().width - t;
           i.hidden = !1;
-          let c = parseFloat(getComputedStyle(i).columnGap),
+          let c = parseFloat(globalThis.getComputedStyle(i).columnGap),
             l = n.map((e) => e.getBoundingClientRect().width),
             u = l.reduce((e, t) => e + t, c * (n.length - 1)),
             d = n.length;

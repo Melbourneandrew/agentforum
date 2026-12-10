@@ -24,11 +24,11 @@ export function enhanceDetailTags(main: Element) {
         chip.hidden = false;
       });
       group.classList.add("tags-collapsed");
-      const groupGap = parseFloat(getComputedStyle(group).columnGap);
+      const groupGap = parseFloat(globalThis.getComputedStyle(group).columnGap);
       const available =
         group.clientWidth - label.getBoundingClientRect().width - groupGap;
       list.hidden = false;
-      const chipGap = parseFloat(getComputedStyle(list).columnGap);
+      const chipGap = parseFloat(globalThis.getComputedStyle(list).columnGap);
       const widths = chips.map((chip) => chip.getBoundingClientRect().width);
       let used = widths.reduce(
         (sum, w) => sum + w,
