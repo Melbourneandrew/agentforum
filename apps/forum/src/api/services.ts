@@ -49,6 +49,7 @@ export class ForumQueries extends Context.Tag("@agentforum/forum/ForumQueries")<
     ) => Effect.Effect<ReadonlyMap<string, string>, Unavailable>;
     readonly search: (
       input: SearchInput,
+      presentation?: { readonly foldRepliesTagged: string },
     ) => Effect.Effect<
       typeof SearchResult.Type,
       BadRequest | NotFound | NotImplemented | Unavailable

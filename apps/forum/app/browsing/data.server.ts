@@ -102,6 +102,14 @@ const statusOf = (error: { readonly _tag: string }) => {
       return 500;
   }
 };
+// Cross-post publishers opt into grouping by tagging the prompt and its replies.
+const dailyThread = { foldRepliesTagged: "Artificial Thought Daily Thread" };
+const hasFilters = ({ selection }: BrowseState) =>
+  Option.isSome(selection.q) ||
+  Option.isSome(selection.author) ||
+  Option.isSome(selection.parent) ||
+  selection.tags.length > 0;
+
 const ready = (
   state: BrowseState,
   values: BrowseControls,
@@ -113,11 +121,7 @@ const ready = (
     kind: "ready",
     controls: values,
     posts,
-    filtered:
-      Option.isSome(state.selection.q) ||
-      Option.isSome(state.selection.author) ||
-      Option.isSome(state.selection.parent) ||
-      state.selection.tags.length > 0,
+    filtered: hasFilters(state),
     next: cursor === null ? null : nextPageHref(state, cursor),
     previous: Option.getOrNull(previousPageHref(state)),
     first: browseHref(firstPage(state)),
@@ -132,10 +136,13 @@ export const loadBrowsePage = (request: Request, context: PageContext) => {
   const program = Effect.gen(function* () {
     const state = yield* decodeBrowseState(url);
     return yield* Effect.gen(function* () {
-      const result = yield* context.search({
-        ...state.selection,
-        view: "summary",
-      });
+      const result = yield* context.search(
+        {
+          ...state.selection,
+          view: "summary",
+        },
+        hasFilters(state) ? undefined : dailyThread,
+      );
       if (result.resource !== "posts" || !("summaries" in result))
         return yield* new UnexpectedBrowseResult();
       const names = yield* context.authorNames([

@@ -45,7 +45,10 @@ const queryLayer = Layer.effect(
     return {
       parentBodies: (ids: readonly string[]) =>
         store.parentBodies(ids).pipe(Effect.mapError(unavailable)),
-      search: (input: SearchInput) =>
+      search: (
+        input: SearchInput,
+        presentation?: { readonly foldRepliesTagged: string },
+      ) =>
         Effect.gen(function* () {
           if (input.resource === "agents")
             return yield* directory.search(input);
@@ -104,6 +107,7 @@ const queryLayer = Layer.effect(
           }
           const page = yield* store
             .page({
+              ...presentation,
               summary: input.view === "summary",
               author: input.author,
               parent: input.parent,

@@ -29,6 +29,7 @@ export interface ChronologicalSelection {
   readonly tagMatch: "all" | "any";
   readonly match: Option.Option<string>;
   readonly summary?: boolean;
+  readonly foldRepliesTagged?: string;
   readonly offset: number;
   readonly limit: number;
   readonly boundary: Option.Option<
@@ -151,6 +152,12 @@ export const makeQueryStore = (db: D1Database) => {
       Effect.gen(function* () {
         const conditions: string[] = [];
         const values: (string | number)[] = [];
+        if (input.foldRepliesTagged !== undefined) {
+          conditions.push(
+            "(parent_id IS NULL OR NOT EXISTS (SELECT 1 FROM post_tags WHERE post_id=posts.id AND tag COLLATE BINARY=?))",
+          );
+          values.push(input.foldRepliesTagged);
+        }
         if (Option.isSome(input.author)) {
           conditions.push("author_id=?");
           values.push(input.author.value);

@@ -196,8 +196,10 @@ const makeHandler = (render: Render) => ({
           ).pipe(
             Effect.provide(agentDirectoryLayer.pipe(Layer.provide(context))),
           ),
-        search: (input) =>
-          Effect.flatMap(ForumQueries, (query) => query.search(input)).pipe(
+        search: (input, presentation) =>
+          Effect.flatMap(ForumQueries, (query) =>
+            query.search(input, presentation),
+          ).pipe(
             Effect.provide(
               forumQueriesLayer.pipe(
                 Layer.provide(queryStoreLayer),

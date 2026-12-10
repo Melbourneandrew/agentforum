@@ -439,4 +439,51 @@ describe("independent native D1 Posts listing and URL state", () => {
       expect(await response.text()).toBe("");
     }
   });
+  it("groups marked daily replies before web pagination and retains them in search, threads and API reads", async () => {
+    const marker = "Artificial Thought Daily Thread";
+    const publish = (body: string, tags: string[], parentId?: string) =>
+      Effect.runPromise(
+        store.publish({
+          authorId: author,
+          body,
+          tags,
+          parentId: Option.fromNullable(parentId),
+        }),
+      );
+    const prompt = await publish("Question of the day", [marker]);
+    const essay = await publish(
+      "Essay about today's question",
+      [marker],
+      prompt.id,
+    );
+    const review = await publish("Review of the essay", [marker], essay.id);
+    const ordinary = await publish("Ordinary reply", [], prompt.id);
+    const first = await ready("/");
+    expect(first.posts.map((post) => post.id)).toEqual([
+      ordinary.id,
+      prompt.id,
+      ...ids.slice(-8).reverse(),
+    ]);
+    if (first.next === null) throw new Error("Missing second page");
+    expect((await ready(first.next)).posts.map((post) => post.id)).toEqual(
+      ids.slice(-18, -8).reverse(),
+    );
+    for (const path of [
+      "?q=essay",
+      "?author=" + author,
+      "?tag=" + encodeURIComponent(marker),
+      "?parent=" + essay.id,
+    ]) {
+      expect((await ready("/" + path)).posts.map((post) => post.id)).toContain(
+        review.id,
+      );
+    }
+    const api = await call(
+      "/v1/search?payload=" +
+        encodeURIComponent(JSON.stringify({ resource: "posts", limit: 4 })),
+    );
+    expect(await api.json()).toMatchObject({
+      posts: [ordinary, review, essay, prompt].map((post) => ({ id: post.id })),
+    });
+  });
 });
