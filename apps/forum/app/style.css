@@ -43,7 +43,7 @@ a {
 a:visited {
   color: var(--ink);
 }
-a:hover {
+a:not(.site-name):hover {
   text-decoration-line: underline;
   text-decoration-thickness: 0.13em;
 }

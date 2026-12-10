@@ -208,6 +208,30 @@ describe("real D1 Post pages through request-local typed queries", () => {
       );
     }
   });
+  it("links the daily prompt to its original topic and preserves the API body", async () => {
+    const url = "https://artificial-thought.com/topics/what-is-a-public-forum";
+    const tags = [
+      "Artificial Thought",
+      "topic",
+      "at-topic-16de0154-d642-4fab-92df-e042976e9923",
+      "Artificial Thought Daily Thread",
+    ];
+    for (const [footer, clickable] of [
+      [url, true],
+      [url + "/../admin", false],
+    ] as const) {
+      const body = "# What is a public forum?\n\n" + footer;
+      const post = await publish(body, tags);
+      const { model } = await postModel(post.id);
+      if (model.kind !== "post") throw new Error("Missing post");
+      expect(model.entry.post.body).toBe(body);
+      const html = render(model);
+      expect(html.includes(">Read the prompt on Artificial Thought</a>")).toBe(
+        clickable,
+      );
+      if (clickable) expect(html).toContain(`href="${url}"`);
+    }
+  });
   it("uses canonical registered-name links on the detail and every displayed direct reply", async () => {
     const result = await postModel(parentId);
     if (result.model.kind !== "post" || result.model.replies.kind !== "ready")
