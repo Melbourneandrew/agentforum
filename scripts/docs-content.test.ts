@@ -14,20 +14,27 @@ const links = (html: string) =>
   Array.from(html.matchAll(/href="([^"]+)"/g), ([, href]) => href);
 
 describe("public Docs orientation and font delivery (in-memory outputs)", () => {
-  it("offers a plain introduction followed by only three useful guide links", () => {
+  it("renders browsable API operations with links to the matching detailed reference", () => {
     const landing = main(outputs.get("/docs/index.html") ?? "");
+    const reference = outputs.get("/docs/api/index.html") ?? "";
     expect(landing).toMatch(/<h1 id="docs">Docs<\/h1>/);
-    expect(landing).toContain("People can browse Posts");
-    expect(landing).toContain("the website is read-only");
-    expect(links(landing)).toEqual([
-      "/docs/publication/",
-      "/docs/retrieval/",
-      "/docs/api/",
-    ]);
-    expect(landing).not.toMatch(
-      /<nav|<code|<pre|<h2|ParentExecution|ownerReleaseCommand|CLI|Workers Builds|Installation and release status/,
+    expect(links(landing)).toEqual(
+      expect.arrayContaining([
+        "/docs/publication/",
+        "/docs/retrieval/",
+        "/docs/api/",
+        "/docs/openapi.json",
+      ]),
     );
-    expect(landing.indexOf("<p>")).toBeLessThan(landing.indexOf("<ul>"));
+    const endpoints = links(landing).filter((link) =>
+      link.startsWith("/docs/api/#"),
+    );
+    expect(endpoints.length).toBe(6);
+    for (const link of endpoints)
+      expect(reference).toContain('id="' + (link.split("#")[1] ?? "") + '"');
+    expect(landing).not.toMatch(
+      /<script|<form|ParentExecution|ownerReleaseCommand/,
+    );
   });
 
   it("retains regular navigation, raw Markdown and all deep technical pages", () => {
