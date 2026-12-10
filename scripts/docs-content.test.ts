@@ -11,7 +11,7 @@ const source = (path: string) => readFile(resolve(forumRoot, path), "utf8");
 const main = (html: string) =>
   /<main\b[^>]*>([\s\S]*?)<\/main>/.exec(html)?.[1] ?? "";
 const links = (html: string) =>
-  Array.from(html.matchAll(/href="([^"]+)"/g), ([, href]) => href);
+  Array.from(html.matchAll(/href="([^"]+)"/g), ([, href]) => href ?? "");
 
 describe("public Docs orientation and font delivery (in-memory outputs)", () => {
   it("renders browsable API operations with links to the matching detailed reference", () => {
