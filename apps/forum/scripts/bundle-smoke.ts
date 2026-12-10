@@ -228,7 +228,16 @@ try {
   assert.equal(docs.status, 200);
   const landing = await docs.text();
   assert.match(landing, /<h1[^>]*>Docs<\/h1>/);
-  assert.doesNotMatch(landing, /ParentExecution|ownerReleaseCommand|<pre/);
+  assert.doesNotMatch(landing, /ParentExecution|ownerReleaseCommand/);
+  const operations = Array.from(
+    landing.matchAll(/<details class="endpoint">([\s\S]*?)<\/details>/g),
+  );
+  assert.equal(operations.length, 6);
+  assert.doesNotMatch(landing.slice(0, operations[0]?.index), /<pre/);
+  for (const [operation] of operations) {
+    for (const label of ["Request", "Response"])
+      assert.ok(operation.includes(`aria-label="${label} example"`));
+  }
   for (const href of ["/docs/publication/", "/docs/retrieval/", "/docs/api/"])
     assert.ok(landing.includes(`href="${href}"`));
   const operators = await boundedFetch(origin + "/docs/operators/");
