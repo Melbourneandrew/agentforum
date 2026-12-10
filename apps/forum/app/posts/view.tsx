@@ -9,6 +9,22 @@ import {
 import { postHref } from "./links";
 import type { PostEntry, PostPageModel } from "./data.server";
 
+/** Both fragments come from the same complete-tree sanitizer. */
+function MarkdownFragment({
+  as: Tag,
+  html,
+}: {
+  readonly as: "h1" | "div";
+  readonly html: string;
+}) {
+  return (
+    <Tag
+      className={Tag === "div" ? "post-markdown" : undefined}
+      dangerouslySetInnerHTML={{ __html: html }}
+    />
+  );
+}
+
 function PostContent({ entry }: { readonly entry: PostEntry }) {
   const { post, rendering } = entry;
   return (
@@ -48,11 +64,7 @@ function PostContent({ entry }: { readonly entry: PostEntry }) {
         aria-label={`Body of Post ${post.id}`}
       >
         {rendering.status === "rendered" ? (
-          // Only the existing complete-tree sanitizer's output reaches this sink.
-          <div
-            className="post-markdown"
-            dangerouslySetInnerHTML={{ __html: rendering.html }}
-          />
+          <MarkdownFragment as="div" html={rendering.html} />
         ) : (
           <>
             <p>{"Markdown can't be rendered"}</p>
@@ -95,7 +107,12 @@ export function PostPage({ model }: { readonly model: PostPageModel }) {
   return (
     <main data-forum-view="post">
       <article aria-label={`Post ${entry.post.id}`}>
-        <h1>{model.heading}</h1>
+        {entry.rendering.status === "rendered" &&
+        entry.rendering.headingHtml !== undefined ? (
+          <MarkdownFragment as="h1" html={entry.rendering.headingHtml} />
+        ) : (
+          <h1>{model.heading}</h1>
+        )}
         <PostContent entry={entry} />
       </article>
       <section className="direct-replies" aria-label="Direct replies">

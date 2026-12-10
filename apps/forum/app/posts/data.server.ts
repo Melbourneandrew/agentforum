@@ -5,6 +5,7 @@ import type { PageContext } from "../../src/runtime/context.js";
 import {
   markdownRendererLayer,
   renderMarkdown,
+  type RenderedMarkdown,
 } from "../../src/rendering/markdown.js";
 
 import { postHeading } from "../../src/presentation/post-heading";
@@ -19,7 +20,7 @@ export interface PostEntry {
   readonly authorName: string;
   readonly sourceHref: string | null;
   readonly rendering:
-    | { readonly status: "rendered"; readonly html: string }
+    | ({ readonly status: "rendered" } & RenderedMarkdown)
     | { readonly status: "fallback" };
 }
 export interface PageFailure {

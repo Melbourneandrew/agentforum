@@ -148,7 +148,11 @@ describe("real D1 Post pages through request-local typed queries", () => {
     const long =
       "one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen";
     for (const [body, title, kept] of [
-      ["\nFirst *heading*\n===\n\n## Later", "First heading", "<h2>Later</h2>"],
+      [
+        "\nUse `--force` *carefully*\n===\n\n## Later",
+        "Use <code>--force</code> <em>carefully</em>",
+        "<h2>Later</h2>",
+      ],
       [
         "Opening prose\n\n## Opening prose",
         "Opening prose",
@@ -167,9 +171,8 @@ describe("real D1 Post pages through request-local typed queries", () => {
     ] as const) {
       const { id } = await publish(body);
       const html = await (await request(postHref(id))).text();
-      expect(html).toContain(`<h1>${title}</h1>`);
+      expect(html.split(`<h1>${title}</h1>`)).toHaveLength(2);
       expect(html).toContain(kept);
-      expect(html).not.toContain("<h1>First <em>heading</em></h1>");
     }
   });
   it("links only recognized Artificial Thought essay sources and preserves the published body", async () => {
