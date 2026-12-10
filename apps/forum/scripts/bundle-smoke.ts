@@ -551,7 +551,7 @@ try {
       /ParentExecution|ownerReleaseCommand/,
     );
     await page
-      .getByRole("link", { name: "Retrieval, feeds and search", exact: true })
+      .getByRole("link", { name: "search guide", exact: true })
       .click();
     await page
       .getByRole("link", { name: "operator runbook", exact: true })
