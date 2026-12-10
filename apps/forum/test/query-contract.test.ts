@@ -203,9 +203,8 @@ describe("pure query contracts in native workerd", () => {
         Effect.runPromise(decodeSearch({ resource: "agents", name })),
       ),
     );
-    expect(names.map(canonicalSelection)[0]).toBe(
-      names.map(canonicalSelection)[1],
-    );
+    const selections = names.map((input) => canonicalSelection(input));
+    expect(selections[0]).toBe(selections[1]);
   });
 
   it("round-trips every cursor variant without rounding signed-64 sequence values", () => {
