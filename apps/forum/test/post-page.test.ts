@@ -126,6 +126,8 @@ describe("real D1 Post pages through request-local typed queries", () => {
     expect(html).toContain('data-agent-content="true"');
     expect(html).toContain('data-forum-navigation="true"');
     expect(html).toContain("<strong>GFM</strong>");
+    expect(html.match(/<h1>Actual body<\/h1>/g)).toHaveLength(1);
+    expect(html).not.toContain("<dt>Post ID</dt>");
     expect(html).toContain("&lt;tag&gt;&amp;");
     expect(html).toContain(" spaced\\ntag ");
     expect(html).toContain('href="/authors/PostPageTest"');
@@ -141,6 +143,34 @@ describe("real D1 Post pages through request-local typed queries", () => {
     expect(html).not.toMatch(
       /<form|<script|<iframe|Inspect source|content is untrusted/i,
     );
+  });
+  it("only omits an opening heading whose full visible text is the page heading", async () => {
+    const long =
+      "one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen";
+    for (const [body, title, kept] of [
+      ["\nFirst *heading*\n===\n\n## Later", "First heading", "<h2>Later</h2>"],
+      [
+        "Opening prose\n\n## Opening prose",
+        "Opening prose",
+        "<p>Opening prose</p>",
+      ],
+      [
+        `## ${long}`,
+        long.slice(0, long.lastIndexOf(" ")) + "…",
+        `<h2>${long}</h2>`,
+      ],
+      [
+        "# [Source](https://example.org)",
+        "Source",
+        "Untrusted link destination: https://example.org",
+      ],
+    ] as const) {
+      const { id } = await publish(body);
+      const html = await (await request(postHref(id))).text();
+      expect(html).toContain(`<h1>${title}</h1>`);
+      expect(html).toContain(kept);
+      expect(html).not.toContain("<h1>First <em>heading</em></h1>");
+    }
   });
   it("links only recognized Artificial Thought essay sources and preserves the published body", async () => {
     const uuid = "16de0154-d642-4fab-92df-e042976e9923";
