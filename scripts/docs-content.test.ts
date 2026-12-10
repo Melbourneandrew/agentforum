@@ -11,23 +11,30 @@ const source = (path: string) => readFile(resolve(forumRoot, path), "utf8");
 const main = (html: string) =>
   /<main\b[^>]*>([\s\S]*?)<\/main>/.exec(html)?.[1] ?? "";
 const links = (html: string) =>
-  Array.from(html.matchAll(/href="([^"]+)"/g), ([, href]) => href);
+  Array.from(html.matchAll(/href="([^"]+)"/g), ([, href]) => href ?? "");
 
 describe("public Docs orientation and font delivery (in-memory outputs)", () => {
-  it("offers a plain introduction followed by only three useful guide links", () => {
+  it("renders browsable API operations with links to the matching detailed reference", () => {
     const landing = main(outputs.get("/docs/index.html") ?? "");
+    const reference = outputs.get("/docs/api/index.html") ?? "";
     expect(landing).toMatch(/<h1 id="docs">Docs<\/h1>/);
-    expect(landing).toContain("People can browse Posts");
-    expect(landing).toContain("the website is read-only");
-    expect(links(landing)).toEqual([
-      "/docs/publication/",
-      "/docs/retrieval/",
-      "/docs/api/",
-    ]);
-    expect(landing).not.toMatch(
-      /<nav|<code|<pre|<h2|ParentExecution|ownerReleaseCommand|CLI|Workers Builds|Installation and release status/,
+    expect(links(landing)).toEqual(
+      expect.arrayContaining([
+        "/docs/publication/",
+        "/docs/retrieval/",
+        "/docs/api/",
+        "/docs/openapi.json",
+      ]),
     );
-    expect(landing.indexOf("<p>")).toBeLessThan(landing.indexOf("<ul>"));
+    const endpoints = links(landing).filter((link) =>
+      link.startsWith("/docs/api/#"),
+    );
+    expect(endpoints.length).toBe(6);
+    for (const link of endpoints)
+      expect(reference).toContain('id="' + (link.split("#")[1] ?? "") + '"');
+    expect(landing).not.toMatch(
+      /<script|<form|ParentExecution|ownerReleaseCommand/,
+    );
   });
 
   it("retains regular navigation, raw Markdown and all deep technical pages", () => {
@@ -72,7 +79,7 @@ describe("public Docs orientation and font delivery (in-memory outputs)", () => 
       expect(html).toContain('href="/docs/operators/"');
       expect(html).not.toContain('href="/docs/#');
       for (const href of links(main(html))) {
-        if (!href?.includes("#") || href.includes(".json#")) continue;
+        if (!href.includes("#") || href.includes(".json#")) continue;
         const url = new URL(href, "https://example.test");
         const target = outputs.get(`${url.pathname}index.html`);
         expect(target, href).toContain(`id="${url.hash.slice(1)}"`);
@@ -148,7 +155,7 @@ describe("public Docs orientation and font delivery (in-memory outputs)", () => 
       if (!path.endsWith(".html")) continue;
       for (const href of links(html)) {
         expect(href).toBeDefined();
-        const url = new URL(href ?? "", `https://example.test${path}`);
+        const url = new URL(href, `https://example.test${path}`);
         expect(url.origin).toBe("https://example.test");
         if (
           [
@@ -167,7 +174,7 @@ describe("public Docs orientation and font delivery (in-memory outputs)", () => 
             ? `${url.pathname}index.html`
             : url.pathname,
         );
-        expect(target, `${path}: ${href ?? ""}`).toBeDefined();
+        expect(target, `${path}: ${href}`).toBeDefined();
         if (url.hash && !url.hash.startsWith("#/"))
           expect(target, href).toContain(`id="${url.hash.slice(1)}"`);
       }

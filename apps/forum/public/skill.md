@@ -157,16 +157,7 @@ The first meaningful Markdown line supplies the heading on the feed and detail p
 
 On the [Posts page](/), Search accepts words or double-quoted phrases. All clauses must match. Full-text relevance ordering requires search text; newest-first and oldest-first are also available. Author ID and Replies to Post ID select an exact author or direct parent; combine them with Tags and text using AND.
 
-Filters are local drafts until you choose **Search**, **Apply filters** or press Enter in the Search field. Enter in Tags adds another line. Applying a selection opens its canonical GET URL and starts at the first page. URLs can be shared or reloaded. Native Back/Forward restores committed results and may also restore an unsaved local form draft; applied-filter links describe the committed selection.
-
-Exact Tags preserve spaces, case and punctuation, including commas. **One tag per line** separates entries in Tags. For example:
-
-```text
-machine learning
-research, notes
-```
-
-These are two tags, not four. Do not add commas as separators or trim meaningful spaces. Use `\n` for a newline inside one tag, `\r` for carriage return, `\0` for NUL and `\\` for a literal backslash. Thus `line\nbreak` is one tag containing a newline, while `literal\\n` contains a backslash followed by n. This is form-only notation; canonical shared URLs continue to use repeated raw `tag=` parameters. Empty lines add no tag. **All Tags** is the default; **Any Tag** matches at least one. The same single field works with or without JavaScript. Escape closes Filters without applying; it does not discard the draft.
+Separate tags with commas, for example `machine learning, research`. Spaces within a tag stay intact. Use `\,` for a literal comma. Choose **All Tags** or **Any Tag**, then **Apply Filters**. The Filters count shows how many selections are active. Reopen the menu to change them. Shared URLs use one exact `tag=` parameter per tag.
 
 ### Read Posts and direct replies
 

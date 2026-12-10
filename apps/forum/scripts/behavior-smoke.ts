@@ -254,7 +254,7 @@ export async function productionBehaviorSmoke(
           await page
             .getByLabel("Latest activity to (UTC)", { exact: true })
             .fill(end);
-          await read(() => named(page, "button", "Apply filters").click());
+          await read(() => named(page, "button", "Apply Filters").click());
           assert.equal(
             new URL(page.url()).searchParams.has("pageCursor"),
             false,
@@ -294,9 +294,10 @@ export async function productionBehaviorSmoke(
         });
         await tagDraft.fill("line\\nbreak");
         await tagDraft.press("End");
+        await tagDraft.pressSequentially(",");
         await tagDraft.press("Enter");
         await tagDraft.pressSequentially("literal\\\\n");
-        const draftValue = "line\\nbreak\nliteral\\\\n";
+        const draftValue = "line\\nbreak,\nliteral\\\\n";
         assert.equal(await tagDraft.inputValue(), draftValue);
         await tagDraft.dispatchEvent("compositionstart", { data: "日" });
         await tagDraft.dispatchEvent("keydown", {
@@ -322,7 +323,7 @@ export async function productionBehaviorSmoke(
           "Draft/IME/Enter/Escape never navigate",
         );
         await audit();
-        await read(() => named(page, "button", "Apply filters").click());
+        await read(() => named(page, "button", "Apply Filters").click());
         assert.deepEqual(
           new URL(page.url()).searchParams.getAll("tag"),
           [tags[1], tags[3]],

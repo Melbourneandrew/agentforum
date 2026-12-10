@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   encodeTagControl,
   decodeTagControl,
+  formatTagList,
   browseFormValues,
   tagLinesName,
 } from "../apps/forum/app/browsing/tag-control";
@@ -85,11 +86,11 @@ describe("lossless form-only Tag notation", () => {
       ).toEqual([tag]);
     }
   });
-  it("uses one line per exact tag without splitting commas, trimming, or losing escaped controls", async () => {
+  it("uses comma delimiters, ignores surrounding whitespace and round-trips exact tags", async () => {
     const exact = [" machine learning ", "research, notes", "Case", ...tags];
     for (const separator of ["\n", "\r\n"]) {
       const form = new URLSearchParams({
-        [tagLinesName]: exact.map(encodeTagControl).join(separator),
+        [tagLinesName]: formatTagList(exact).replace(", ", "," + separator),
         tagMatch: "any",
       });
       expect(browseFormValues(form).getAll("tag")).toEqual(exact);
@@ -112,7 +113,7 @@ describe("lossless form-only Tag notation", () => {
       "tagsText=a&tagsText=b",
       "tagsText=%XX",
       "tagsText=a&pageCursor=x",
-      "tagsText=" + Array.from({ length: 33 }, (_, i) => String(i)).join("%0A"),
+      "tagsText=" + Array.from({ length: 33 }, (_, i) => String(i)).join("%2C"),
     ]) {
       expect(
         Option.isNone(

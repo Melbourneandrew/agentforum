@@ -54,7 +54,7 @@ export function ListToolbar({
                 {filters}
                 <div className="filter-actions">
                   <button className="filter-action filter-submit" type="submit">
-                    Apply filters
+                    Apply Filters
                   </button>
                 </div>
               </div>

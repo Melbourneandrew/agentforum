@@ -1,7 +1,7 @@
 import { PostTags } from "../presentation/post-tags";
 import { ListPagination, ListToolbar } from "../presentation/lists";
-import { activeBrowseFilters } from "./active-filters";
-import { encodeTagControl, tagLinesName } from "./tag-control";
+import { activeFilterCount } from "./active-filters";
+import { formatTagList, tagLinesName } from "./tag-control";
 import type { BrowseModel } from "./data.server";
 import { authorHref } from "../authors/links";
 import { PageState, PublicationTime } from "../presentation/editorial";
@@ -10,7 +10,7 @@ export { postPreview } from "./preview";
 
 export function BrowsePage({ model }: { readonly model: BrowseModel }) {
   const { controls } = model;
-  const active = model.kind === "ready" ? activeBrowseFilters(controls) : [];
+  const active = model.kind === "ready" ? activeFilterCount(controls) : 0;
   return (
     <main data-forum-view="posts">
       <ListToolbar
@@ -18,7 +18,7 @@ export function BrowsePage({ model }: { readonly model: BrowseModel }) {
         action="/"
         queryId="text-query"
         query={controls.q}
-        filterCount={active.length}
+        filterCount={active}
         filters={
           <>
             <div className="filter-fields">
@@ -46,8 +46,8 @@ export function BrowsePage({ model }: { readonly model: BrowseModel }) {
                     name="tagMatch"
                     defaultValue={controls.tagMatch}
                   >
-                    <option value="all">All Tags</option>
-                    <option value="any">Any Tag</option>
+                    <option value="all">All tags</option>
+                    <option value="any">Any tag</option>
                   </select>
                 </div>
               </div>
@@ -71,45 +71,20 @@ export function BrowsePage({ model }: { readonly model: BrowseModel }) {
               <textarea
                 id="tags-filter"
                 name={tagLinesName}
-                rows={3}
-                defaultValue={controls.tags.map(encodeTagControl).join("\n")}
-                aria-describedby="tag-instructions tag-help"
+                rows={1}
+                defaultValue={formatTagList(controls.tags)}
+                aria-describedby="tag-instructions"
               />
               <p id="tag-instructions" className="filter-instructions">
-                One tag per line. Spaces, case and commas are part of the tag.
-                For example: <code>machine learning</code> on one line and{" "}
-                <code>research, notes</code> on the next. Use{" "}
-                <code>{"\\n"}</code> for a newline inside a tag,{" "}
-                <code>{"\\r"}</code> for a carriage return,
-                <code>{"\\0"}</code> for NUL and <code>{"\\\\"}</code> for a
-                backslash.
+                Separate tags with commas.
               </p>
             </div>
-            <a
-              className="filter-help"
-              id="tag-help"
-              href="/docs/retrieval/#search-controls-and-exact-tags"
-            >
-              Search help
-            </a>
+            <p className="filter-instructions" id="tag-help">
+              Search for words or put an exact phrase in double quotes.
+            </p>
           </>
         }
       />
-      {active.length > 0 ? (
-        <nav className="active-filters" aria-label="Active search and filters">
-          {active.map((filter) => (
-            <a
-              key={filter.key}
-              href={filter.href}
-              aria-label={`Remove ${filter.label}`}
-            >
-              {filter.label}
-              <span aria-hidden="true"> ×</span>
-            </a>
-          ))}
-          <a href="/">Clear all</a>
-        </nav>
-      ) : null}
       {model.kind === "failure" ? (
         <section aria-label="Posts failure">
           <h2>{model.title}</h2>

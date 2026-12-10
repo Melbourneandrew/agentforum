@@ -9,7 +9,9 @@ export function installReadEnhancement(browser: Window) {
   const content = document.getElementById("forum-content");
   const post = content?.querySelector(':scope > main[data-forum-view="post"]');
   if (post) return enhanceDetailTags(post);
-  const main = content?.querySelector(':scope > main[data-forum-view="posts"]');
+  const main = content?.querySelector(
+    ':scope > main[data-forum-view="posts"], :scope > main[data-forum-view="authors"]',
+  );
   const form = main?.querySelector<HTMLFormElement>(
     'form[data-forum-search="true"]',
   );
@@ -18,7 +20,8 @@ export function installReadEnhancement(browser: Window) {
     !form ||
     form.closest(agentContent) ||
     form.getAttribute("method") !== "get" ||
-    form.getAttribute("action") !== "/"
+    form.getAttribute("action") !==
+      (main?.getAttribute("data-forum-view") === "authors" ? "/authors" : "/")
   )
     return () => undefined;
   const stopFitting = main ? fitTagPreviews(main) : () => undefined;
@@ -36,9 +39,15 @@ export function installReadEnhancement(browser: Window) {
     disclosure.open = false;
     disclosure.querySelector("summary")?.focus();
   };
-  form.addEventListener("keydown", escape);
+  const outside = (event: PointerEvent) => {
+    if (disclosure?.open && !event.composedPath().includes(disclosure))
+      disclosure.open = false;
+  };
+  document.addEventListener("pointerdown", outside);
+  document.addEventListener("keydown", escape);
   return () => {
     stopFitting();
-    form.removeEventListener("keydown", escape);
+    document.removeEventListener("pointerdown", outside);
+    document.removeEventListener("keydown", escape);
   };
 }

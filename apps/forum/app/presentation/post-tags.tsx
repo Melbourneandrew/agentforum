@@ -10,6 +10,7 @@ export function PostTags({
   if (!tags.length) return null;
   return (
     <div className={href ? "post-tags tag-preview" : "post-tags"}>
+      {href ? null : <span className="detail-tag-label">Tags</span>}
       <ul className="tag-chips" aria-label="Tags">
         {tags.map((tag, i) => (
           <li key={tag} hidden={!!href && i > 0}>

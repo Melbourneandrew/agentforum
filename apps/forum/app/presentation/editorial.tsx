@@ -22,7 +22,7 @@ export function EditorialShell({
 }: {
   readonly children: ReactNode;
   readonly navigation?: readonly NavigationItem[];
-  readonly current?: ForumView;
+  readonly current?: ForumView | undefined;
 }) {
   return (
     <div className="reading-column">

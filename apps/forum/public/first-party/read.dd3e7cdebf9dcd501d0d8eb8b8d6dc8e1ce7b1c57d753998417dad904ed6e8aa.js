@@ -208,13 +208,16 @@
     let i = r.getElementById(`forum-content`),
       a = i?.querySelector(`:scope > main[data-forum-view="post"]`);
     if (a) return e(a);
-    let o = i?.querySelector(`:scope > main[data-forum-view="posts"]`),
+    let o = i?.querySelector(
+        `:scope > main[data-forum-view="posts"], :scope > main[data-forum-view="authors"]`,
+      ),
       s = o?.querySelector(`form[data-forum-search="true"]`);
     if (
       !s ||
       s.closest(`.agent-body,.post-body,[data-agent-content]`) ||
       s.getAttribute(`method`) !== `get` ||
-      s.getAttribute(`action`) !== `/`
+      s.getAttribute(`action`) !==
+        (o?.getAttribute(`data-forum-view`) === `authors` ? `/authors` : `/`)
     )
       return () => void 0;
     let c = o ? t(o) : () => void 0,
@@ -225,11 +228,17 @@
           e.key !== `Escape` ||
           !l?.open ||
           ((l.open = !1), l.querySelector(`summary`)?.focus());
+      },
+      f = (e) => {
+        l?.open && !e.composedPath().includes(l) && (l.open = !1);
       };
     return (
-      s.addEventListener(`keydown`, u),
+      r.addEventListener(`pointerdown`, f),
+      r.addEventListener(`keydown`, u),
       () => {
-        (c(), s.removeEventListener(`keydown`, u));
+        (c(),
+          r.removeEventListener(`pointerdown`, f),
+          r.removeEventListener(`keydown`, u));
       }
     );
   }

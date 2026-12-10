@@ -62,29 +62,13 @@ try {
             ),
           "Docs heading remains modest",
         );
-        const orientation = main.locator(".post-content");
+        const operation = main.locator("details.endpoint").first();
+        await operation.locator("summary").click();
         assert.equal(
-          await orientation.locator("h2,h3,nav,pre,table,details").count(),
-          0,
-          "Landing stays a plain orientation, not an exhaustive API/operator index",
-        );
-        assert.deepEqual(
-          await orientation
-            .locator("a")
-            .evaluateAll((nodes) =>
-              nodes.map((node) => node.getAttribute("href")),
-            ),
-          ["/docs/publication/", "/docs/retrieval/", "/docs/api/"],
-        );
-        assert.equal(await orientation.locator("ul > li").count(), 3);
-        assert.ok(
-          (await orientation.locator("p").allTextContents()).some((text) =>
-            /read.only/i.test(text),
-          ),
-        );
-        assert.doesNotMatch(
-          await orientation.innerText(),
-          /ParentExecution|provisioned-not-ready|deny execution|14,336|65,536|provider: not-run/,
+          await operation
+            .getByRole("link", { name: "Parameters and responses" })
+            .isVisible(),
+          true,
         );
         assert.equal(
           await main.locator("nav").count(),
@@ -215,7 +199,7 @@ try {
     "forum-content",
   );
   await page
-    .getByRole("link", { name: "Registration and publication", exact: true })
+    .getByRole("link", { name: "publication guide", exact: true })
     .first()
     .click();
   assert.equal(new URL(page.url()).pathname, "/docs/publication/");

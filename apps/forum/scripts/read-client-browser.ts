@@ -8,10 +8,7 @@ import { chromium, type Browser } from "playwright";
 import { BrowsePage } from "../app/browsing/presentation";
 import { EditorialShell } from "../app/presentation/editorial";
 import type { BrowseModel } from "../app/browsing/data.server";
-import {
-  browseFormValues,
-  encodeTagControl,
-} from "../app/browsing/tag-control";
+import { browseFormValues, formatTagList } from "../app/browsing/tag-control";
 import { buildReadClient } from "./read-client-build";
 
 const asset = await buildReadClient();
@@ -179,7 +176,7 @@ try {
       });
       await disclosure.click();
       const exactTags = [" Exact /Tag ", "research, notes", "a\n\r\0b", "\\n"];
-      const draft = exactTags.map(encodeTagControl).join("\n");
+      const draft = formatTagList(exactTags);
       const beforeDrafts = requests.length;
       await tags.fill(draft);
       await search.dispatchEvent("compositionstart", { data: "日" });
@@ -234,7 +231,7 @@ try {
         );
       });
       await page
-        .getByRole("button", { name: "Apply filters", exact: true })
+        .getByRole("button", { name: "Apply Filters", exact: true })
         .click();
       assert.equal((await committed).request().resourceType(), "document");
       await page.waitForLoadState("networkidle");
