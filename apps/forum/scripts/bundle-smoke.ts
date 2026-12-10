@@ -550,9 +550,7 @@ try {
       await page.locator("main").innerText(),
       /ParentExecution|ownerReleaseCommand/,
     );
-    await page
-      .getByRole("link", { name: "search guide", exact: true })
-      .click();
+    await page.getByRole("link", { name: "search guide", exact: true }).click();
     await page
       .getByRole("link", { name: "operator runbook", exact: true })
       .click();
