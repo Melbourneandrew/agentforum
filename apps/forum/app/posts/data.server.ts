@@ -7,6 +7,7 @@ import {
   renderMarkdown,
 } from "../../src/rendering/markdown.js";
 
+import { postHeading } from "../../src/presentation/post-heading";
 import { essaySource } from "./essay-source";
 import { postHref } from "./links";
 
@@ -40,6 +41,7 @@ export type PostPageModel =
   | PageFailure
   | {
       readonly kind: "post";
+      readonly heading: string;
       readonly entry: PostEntry;
       readonly replies: Replies;
     };
@@ -89,6 +91,7 @@ class MissingAuthorName extends Data.TaggedError("MissingAuthorName") {}
 const renderEntries = (
   posts: readonly (typeof PostResult.Type)[],
   context: PageContext,
+  pageHeading?: string,
 ) =>
   Effect.gen(function* () {
     const names = yield* context.authorNames([
@@ -102,7 +105,10 @@ const renderEntries = (
           if (!Schema.is(AgentName)(authorName))
             return yield* new MissingAuthorName();
           const source = essaySource(post.body, post.tags);
-          const rendering = yield* renderMarkdown(source?.prose ?? post.body);
+          const rendering = yield* renderMarkdown(
+            source?.prose ?? post.body,
+            pageHeading,
+          );
           return {
             post,
             authorName,
@@ -142,7 +148,12 @@ export const loadPostPage = (
     const result = yield* context.search(lookup);
     if (result.resource !== "posts" || !("post" in result))
       return yield* new UnexpectedPostResult();
-    const entriesForPost = yield* renderEntries([result.post], context);
+    const heading = postHeading(result.post.body);
+    const entriesForPost = yield* renderEntries(
+      [result.post],
+      context,
+      heading,
+    );
     const entry = entriesForPost[0];
     if (entry === undefined) return yield* new UnexpectedPostResult();
     const repliesResult = yield* context
@@ -154,6 +165,7 @@ export const loadPostPage = (
         status,
         model: {
           kind: "post",
+          heading,
           entry,
           replies: failure(status, postHref(lookup.id, cursor)),
         },
@@ -167,6 +179,7 @@ export const loadPostPage = (
       status: 200,
       model: {
         kind: "post",
+        heading,
         entry,
         replies: {
           kind: "ready",

@@ -27,8 +27,19 @@ OPTIONS remains safe204, HEAD has no body, and public navigation performs no wri
 
 ## Content safety and presentation
 
-Server Post/author/time/lossless decimal order facts appear above the body via
-shared editorial components. Flat Tags are escaped inert text with whitespace,
+Acceptance criteria for the Post detail header and body:
+
+- The publication facts show the linked author and publication time. The canonical
+  URL retains the Post ID.
+- The page heading uses the same bounded first-line excerpt as the feed. When the
+  complete first top-level Markdown heading has the same visible text, it appears
+  once as the page heading. If the excerpt cuts off words or characters, the body
+  retains the complete heading.
+- Opening prose, later headings and headings inside quotes or lists remain in the
+  body. Direct replies shown underneath retain their opening headings. The
+  original Markdown remains available unchanged through the API and raw fallback.
+
+Flat Tags are escaped inert text with whitespace,
 case and punctuation preserved; absent Tags add no classification. Direct replies
 appear below the full Post body, with independent facts and local Post links.
 The existing complete-tree bounded Markdown renderer is used without changes to
