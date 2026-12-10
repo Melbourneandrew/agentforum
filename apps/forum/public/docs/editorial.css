@@ -400,7 +400,7 @@ hr {
   display: flex;
   flex-wrap: wrap;
   align-items: stretch;
-  border: 1px solid var(--rule);
+  border: 1px solid var(--control-border);
   min-height: 2.75rem;
 }
 .search-query {
@@ -417,7 +417,7 @@ hr {
   line-height: 1.5;
 }
 .search-filters {
-  border-left: 1px solid var(--rule);
+  border-left: 1px solid var(--control-border);
 }
 .search-filters > summary,
 .search-apply {
@@ -491,7 +491,7 @@ hr {
 .posts-toolbar[data-filter-recovery] .search-query,
 .posts-toolbar[data-filter-recovery] .search-filters,
 .posts-toolbar[data-filter-recovery] .search-apply {
-  border: 1px solid var(--rule);
+  border: 1px solid var(--control-border);
 }
 .posts-toolbar[data-filter-recovery] .search-filters,
 .posts-toolbar[data-filter-recovery] .search-apply {

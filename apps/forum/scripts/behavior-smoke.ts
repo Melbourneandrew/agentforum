@@ -40,6 +40,84 @@ async function keyboardOutline(page: Page, link: Locator) {
   );
 }
 
+// Audit what Chromium actually paints, not the palette's token names or values.
+const contrast = (a: string, b: string) => {
+  const luminance = (rgb: string) => {
+    const channels = rgb.match(/\d+/g)?.map(Number);
+    assert.ok(channels?.length === 3, `Expected an opaque RGB color: ${rgb}`);
+    const [r = 0, g = 0, b = 0] = channels.map((channel) => {
+      const c = channel / 255;
+      return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+    });
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  };
+  const [x, y] = [luminance(a), luminance(b)];
+  return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
+};
+const paintedColors = (locator: Locator) =>
+  locator.evaluate((node) => {
+    const style = getComputedStyle(node);
+    let surface = node;
+    let background = style.backgroundColor;
+    while (background === "rgba(0, 0, 0, 0)" && surface.parentElement) {
+      surface = surface.parentElement;
+      background = getComputedStyle(surface).backgroundColor;
+    }
+    return {
+      ink: style.color,
+      background,
+      outline: style.outlineColor,
+      border: style.borderLeftColor,
+    };
+  });
+async function assertSystemColors(
+  page: Page,
+  examples: readonly Locator[],
+  focusedLink: Locator,
+  searchBar?: Locator,
+) {
+  const url = page.url();
+  const navigations: string[] = [];
+  const track = (request: Request) => {
+    if (request.isNavigationRequest()) navigations.push(request.url());
+  };
+  page.on("request", track);
+  try {
+    for (const colorScheme of ["light", "dark", "light"] as const) {
+      await page.emulateMedia({ colorScheme });
+      const paper = await paintedColors(page.locator("html"));
+      assert.equal(
+        contrast(paper.background, "rgb(255, 255, 255)") >
+          contrast(paper.background, "rgb(0, 0, 0)"),
+        colorScheme === "dark",
+        `${url} uses a ${colorScheme} page surface`,
+      );
+      await keyboardOutline(page, focusedLink);
+      const link = await paintedColors(focusedLink);
+      assert.ok(contrast(link.outline, link.background) >= 3);
+      for (const example of [focusedLink, ...examples]) {
+        assert.ok(await example.isVisible());
+        const { ink, background } = await paintedColors(example);
+        assert.ok(
+          contrast(ink, background) >= 4.5,
+          `Text contrast: ${url} ${colorScheme}`,
+        );
+      }
+      if (searchBar) {
+        const { border, background } = await paintedColors(searchBar);
+        assert.ok(
+          contrast(border, background) >= 3,
+          `Search boundary: ${colorScheme}`,
+        );
+      }
+    }
+    assert.equal(page.url(), url);
+    assert.deepEqual(navigations, []);
+  } finally {
+    page.off("request", track);
+  }
+}
+
 export async function productionBehaviorSmoke(
   browser: Browser,
   origin: string,
@@ -292,6 +370,13 @@ export async function productionBehaviorSmoke(
           name: "Tags",
           exact: true,
         });
+        if (!javaScriptEnabled)
+          await assertSystemColors(
+            page,
+            [page.getByRole("searchbox"), tagDraft, chips.first()],
+            preview.locator("h2 a"),
+            page.locator(".search-bar"),
+          );
         await tagDraft.fill("line\\nbreak");
         await tagDraft.press("End");
         await tagDraft.pressSequentially(",");
@@ -483,6 +568,27 @@ export async function productionBehaviorSmoke(
         await named(page, "heading", "About").waitFor({ state: "visible" });
         await read(() => nav("Docs").click());
         assert.equal(new URL(page.url()).pathname, "/docs/");
+        if (!javaScriptEnabled) {
+          await page.emulateMedia({ colorScheme: "dark" });
+          await read(() => page.goto(origin + "/docs/publication/"));
+          const paper = (await paintedColors(page.locator("html"))).background;
+          assert.ok(
+            contrast(paper, "rgb(255, 255, 255)") >= 4.5,
+            "Docs opens with a dark preference",
+          );
+          await assertSystemColors(
+            page,
+            [page.locator("main pre code").first()],
+            nav("Posts"),
+          );
+          await read(() => page.goto(origin + "/docs/problems/not-found.html"));
+          await assertSystemColors(
+            page,
+            [page.locator("main p")],
+            page.locator("main a"),
+          );
+          await read(() => page.goto(origin + "/docs/"));
+        }
         await read(() => nav("Posts").click());
         assert.equal(new URL(page.url()).pathname, "/");
         await capture("returned-posts");
