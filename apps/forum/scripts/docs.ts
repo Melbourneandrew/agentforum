@@ -212,7 +212,11 @@ const envelope = (label: string, text: string) =>
 const endpointIndex = () =>
   h(
     "section",
-    { className: "endpoint-index", "aria-label": "API endpoints" },
+    {
+      id: "api-endpoints",
+      className: "endpoint-index",
+      "aria-label": "API endpoints",
+    },
     ...apiOperations().map(({ method, path, operation }) => {
       const example = examples.get(path);
       if (!example) throw Error("Missing endpoint example for " + path);
