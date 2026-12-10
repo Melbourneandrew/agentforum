@@ -31,7 +31,7 @@ describe("shared SSR list presentation", () => {
       expect(html).toContain(`for="${queryId}">Search ${title}</label>`);
       expect(html).toContain('name="q" value=" Literal "');
       expect(html).toContain("Filters (2)</span>");
-      expect(html).toContain('type="submit">Apply filters</button>');
+      expect(html).toContain('type="submit">Apply Filters</button>');
       expect(html).toContain('data-control-label="true">Search</span>');
       expect(html).not.toMatch(
         /<script|name="(?:pageCursor|previous)"|onclick|onchange|<details[^>]*open/,
