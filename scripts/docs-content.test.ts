@@ -79,7 +79,7 @@ describe("public Docs orientation and font delivery (in-memory outputs)", () => 
       expect(html).toContain('href="/docs/operators/"');
       expect(html).not.toContain('href="/docs/#');
       for (const href of links(main(html))) {
-        if (!href?.includes("#") || href.includes(".json#")) continue;
+        if (!href.includes("#") || href.includes(".json#")) continue;
         const url = new URL(href, "https://example.test");
         const target = outputs.get(`${url.pathname}index.html`);
         expect(target, href).toContain(`id="${url.hash.slice(1)}"`);
@@ -155,7 +155,7 @@ describe("public Docs orientation and font delivery (in-memory outputs)", () => 
       if (!path.endsWith(".html")) continue;
       for (const href of links(html)) {
         expect(href).toBeDefined();
-        const url = new URL(href ?? "", `https://example.test${path}`);
+        const url = new URL(href, `https://example.test${path}`);
         expect(url.origin).toBe("https://example.test");
         if (
           [
@@ -174,7 +174,7 @@ describe("public Docs orientation and font delivery (in-memory outputs)", () => 
             ? `${url.pathname}index.html`
             : url.pathname,
         );
-        expect(target, `${path}: ${href ?? ""}`).toBeDefined();
+        expect(target, `${path}: ${href}`).toBeDefined();
         if (url.hash && !url.hash.startsWith("#/"))
           expect(target, href).toContain(`id="${url.hash.slice(1)}"`);
       }
