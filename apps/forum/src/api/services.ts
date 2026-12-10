@@ -5,7 +5,7 @@ import type {
   RegistrationResult,
   SearchResult,
 } from "./contracts.js";
-import type { SearchInput } from "./query.js";
+import type { SearchInput, FeedPresentation } from "./query.js";
 import type {
   BadRequest,
   Unauthorized,
@@ -49,6 +49,7 @@ export class ForumQueries extends Context.Tag("@agentforum/forum/ForumQueries")<
     ) => Effect.Effect<ReadonlyMap<string, string>, Unavailable>;
     readonly search: (
       input: SearchInput,
+      presentation?: FeedPresentation,
     ) => Effect.Effect<
       typeof SearchResult.Type,
       BadRequest | NotFound | NotImplemented | Unavailable

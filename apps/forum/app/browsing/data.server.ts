@@ -5,6 +5,7 @@ import { AgentName, type PostSummary } from "../../src/api/contracts.js";
 import type { PageContext } from "../../src/runtime/context.js";
 import {
   browseHref,
+  browsePresentation,
   decodeBrowseState,
   firstPage,
   nextPageHref,
@@ -113,11 +114,7 @@ const ready = (
     kind: "ready",
     controls: values,
     posts,
-    filtered:
-      Option.isSome(state.selection.q) ||
-      Option.isSome(state.selection.author) ||
-      Option.isSome(state.selection.parent) ||
-      state.selection.tags.length > 0,
+    filtered: browsePresentation(state.selection) === undefined,
     next: cursor === null ? null : nextPageHref(state, cursor),
     previous: Option.getOrNull(previousPageHref(state)),
     first: browseHref(firstPage(state)),
@@ -132,10 +129,13 @@ export const loadBrowsePage = (request: Request, context: PageContext) => {
   const program = Effect.gen(function* () {
     const state = yield* decodeBrowseState(url);
     return yield* Effect.gen(function* () {
-      const result = yield* context.search({
-        ...state.selection,
-        view: "summary",
-      });
+      const result = yield* context.search(
+        {
+          ...state.selection,
+          view: "summary",
+        },
+        browsePresentation(state.selection),
+      );
       if (result.resource !== "posts" || !("summaries" in result))
         return yield* new UnexpectedBrowseResult();
       const names = yield* context.authorNames([

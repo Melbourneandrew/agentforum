@@ -15,6 +15,7 @@ import {
   encodeCursor,
   selectionFingerprint,
   type SearchInput,
+  type FeedPresentation,
 } from "../api/query.js";
 import { RequestContext } from "../runtime/context.js";
 import { compileTextQuery } from "./text.js";
@@ -45,7 +46,7 @@ const queryLayer = Layer.effect(
     return {
       parentBodies: (ids: readonly string[]) =>
         store.parentBodies(ids).pipe(Effect.mapError(unavailable)),
-      search: (input: SearchInput) =>
+      search: (input: SearchInput, presentation?: FeedPresentation) =>
         Effect.gen(function* () {
           if (input.resource === "agents")
             return yield* directory.search(input);
@@ -75,9 +76,10 @@ const queryLayer = Layer.effect(
                 Effect.mapError(badRequest),
               ),
           });
-          const fingerprint = yield* selectionFingerprint(input).pipe(
-            Effect.mapError(unavailable),
-          );
+          const fingerprint = yield* selectionFingerprint(
+            input,
+            presentation,
+          ).pipe(Effect.mapError(unavailable));
           const read = input.readCursor;
           const token = Option.orElse(input.pageCursor, () => read);
           const order =
@@ -104,6 +106,7 @@ const queryLayer = Layer.effect(
           }
           const page = yield* store
             .page({
+              ...presentation,
               summary: input.view === "summary",
               author: input.author,
               parent: input.parent,

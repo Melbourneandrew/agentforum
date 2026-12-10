@@ -1,3 +1,4 @@
+import { artificialThoughtDailyThreadTag } from "../../src/presentation/daily-thread.js";
 import { Data, Effect, Option } from "effect";
 import { decodeSearch, type SearchInput } from "../../src/api/query.js";
 
@@ -9,6 +10,17 @@ export type PostSelection = Exclude<
   Extract<SearchInput, { readonly resource: "posts" }>,
   { readonly id: string }
 >;
+// Applied consistently to active and historical web cursors, and to the SQL selection.
+export const browsePresentation = (selection: SearchInput) =>
+  selection.resource === "posts" &&
+  !("id" in selection) &&
+  Option.isNone(selection.q) &&
+  Option.isNone(selection.author) &&
+  Option.isNone(selection.parent) &&
+  selection.tags.length === 0
+    ? { foldRepliesTagged: artificialThoughtDailyThreadTag }
+    : undefined;
+
 export interface BrowseState {
   readonly selection: PostSelection;
   readonly previous: readonly Option.Option<string>[];
@@ -59,13 +71,16 @@ export const decodeBrowseState = (url: URL) =>
         return Option.isSome(value) ? [[key, value.value]] : [];
       }),
     );
-    const selection = yield* decodeSearch({
-      resource: "posts",
-      limit: browsePageSize,
-      ...fields,
-      // Blank controls mean no Tag; whitespace/punctuation remain exact data.
-      tags: params.getAll("tag").filter((tag) => tag !== ""),
-    });
+    const selection = yield* decodeSearch(
+      {
+        resource: "posts",
+        limit: browsePageSize,
+        ...fields,
+        // Blank controls mean no Tag; whitespace/punctuation remain exact data.
+        tags: params.getAll("tag").filter((tag) => tag !== ""),
+      },
+      browsePresentation,
+    );
     if (selection.resource !== "posts" || "id" in selection)
       return yield* new InvalidBrowseState();
     const previous = params.getAll("previous").map(optionalValue);
@@ -73,10 +88,13 @@ export const decodeBrowseState = (url: URL) =>
       return yield* new InvalidBrowseState();
     for (const cursor of previous) {
       if (Option.isSome(cursor))
-        yield* decodeSearch({
-          ...selectionWire(selection),
-          pageCursor: cursor.value,
-        });
+        yield* decodeSearch(
+          {
+            ...selectionWire(selection),
+            pageCursor: cursor.value,
+          },
+          browsePresentation,
+        );
     }
     return { selection, previous } satisfies BrowseState;
   });

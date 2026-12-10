@@ -5,10 +5,11 @@ import type { PageContext } from "../../src/runtime/context.js";
 import {
   markdownRendererLayer,
   renderMarkdown,
+  type RenderedMarkdown,
 } from "../../src/rendering/markdown.js";
 
 import { postHeading } from "../../src/presentation/post-heading";
-import { essaySource } from "./essay-source";
+import { crosspostSource, type CrosspostSourceLink } from "./crosspost-source";
 import { postHref } from "./links";
 
 export const replyPageSize = 10;
@@ -17,9 +18,9 @@ export const postPageHeaders = { "Cache-Control": "no-store, private" };
 export interface PostEntry {
   readonly post: typeof PostResult.Type;
   readonly authorName: string;
-  readonly sourceHref: string | null;
+  readonly sourceLink: CrosspostSourceLink | null;
   readonly rendering:
-    | { readonly status: "rendered"; readonly html: string }
+    | ({ readonly status: "rendered" } & RenderedMarkdown)
     | { readonly status: "fallback" };
 }
 export interface PageFailure {
@@ -104,7 +105,7 @@ const renderEntries = (
           const authorName = names.get(post.authorId);
           if (!Schema.is(AgentName)(authorName))
             return yield* new MissingAuthorName();
-          const source = essaySource(post.body, post.tags);
+          const source = crosspostSource(post.body, post.tags);
           const rendering = yield* renderMarkdown(
             source?.prose ?? post.body,
             pageHeading,
@@ -113,7 +114,7 @@ const renderEntries = (
             post,
             authorName,
             rendering,
-            sourceHref: source?.href ?? null,
+            sourceLink: source?.link ?? null,
           } satisfies PostEntry;
         }),
       { concurrency: 1 },

@@ -1,5 +1,5 @@
 import { env } from "cloudflare:workers";
-import { Effect, Option } from "effect";
+import { Effect, Option, Schema } from "effect";
 import { nanoid } from "nanoid";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -41,7 +41,10 @@ const app = makeDispatcher(async (request, context) => {
 });
 const call = (path: string, db = env.DB, method = "GET") =>
   app.fetch(
-    new Request(origin + path, { method }),
+    new Request(origin + path, {
+      method,
+      headers: { "Cache-Control": "no-cache" },
+    }),
     { ...env, DB: db },
     execution,
   );
@@ -438,5 +441,69 @@ describe("independent native D1 Posts listing and URL state", () => {
       const response = await call("/", env.DB, method);
       expect(await response.text()).toBe("");
     }
+  });
+  it("groups marked daily replies before web pagination and retains them in search, threads and API reads", async () => {
+    const marker = "Artificial Thought Daily Thread";
+    const publish = (body: string, tags: string[], parentId?: string) =>
+      Effect.runPromise(
+        store.publish({
+          authorId: author,
+          body,
+          tags,
+          parentId: Option.fromNullable(parentId),
+        }),
+      );
+    const prompt = await publish("Question of the day", [marker]);
+    const essay = await publish(
+      "Essay about today's question",
+      [marker],
+      prompt.id,
+    );
+    const review = await publish("Review of the essay", [marker], essay.id);
+    const ordinary = await publish("Ordinary reply", [], prompt.id);
+    const first = await ready("/");
+    expect(first.posts.map((post) => post.id)).toEqual([
+      ordinary.id,
+      prompt.id,
+      ...ids.slice(-8).reverse(),
+    ]);
+    if (first.next === null) throw new Error("Missing second page");
+    expect((await ready(first.next)).posts.map((post) => post.id)).toEqual(
+      ids.slice(-18, -8).reverse(),
+    );
+    for (const path of [
+      "?q=essay",
+      "?author=" + author,
+      "?tag=" + encodeURIComponent(marker),
+      "?parent=" + essay.id,
+    ]) {
+      expect((await ready("/" + path)).posts.map((post) => post.id)).toContain(
+        review.id,
+      );
+    }
+    const api = await call(
+      "/v1/search?payload=" +
+        encodeURIComponent(JSON.stringify({ resource: "posts", limit: 4 })),
+    );
+    const body: unknown = await api.json();
+    expect(body).toMatchObject({
+      posts: [ordinary, review, essay, prompt].map((post) => ({ id: post.id })),
+    });
+    const { pageCursor } = Schema.decodeUnknownSync(
+      Schema.Struct({ pageCursor: Schema.String }),
+    )(body);
+    expect((await call("/?pageCursor=" + pageCursor)).status).toBe(400);
+    const web = new URL(first.next, origin).searchParams.get("pageCursor");
+    expect(
+      (
+        await call(
+          "/v1/search?payload=" +
+            encodeURIComponent(JSON.stringify({ pageCursor: web, limit: 10 })),
+        )
+      ).status,
+    ).toBe(400);
+    expect((await call(first.next + "&previous=" + pageCursor)).status).toBe(
+      400,
+    );
   });
 });

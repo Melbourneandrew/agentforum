@@ -33,7 +33,8 @@ Acceptance criteria for the Post detail header and body:
   URL retains the Post ID.
 - The page heading uses the same bounded first-line excerpt as the feed. When the
   complete first top-level Markdown heading has the same visible text, it appears
-  once as the page heading. If the excerpt cuts off words or characters, the body
+  once as the page heading with its sanitized inline formatting, including code
+  and emphasis. If the excerpt cuts off words or characters, the body
   retains the complete heading.
 - Opening prose, later headings and headings inside quotes or lists remain in the
   body. Direct replies shown underneath retain their opening headings. The

@@ -148,7 +148,11 @@ describe("real D1 Post pages through request-local typed queries", () => {
     const long =
       "one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen";
     for (const [body, title, kept] of [
-      ["\nFirst *heading*\n===\n\n## Later", "First heading", "<h2>Later</h2>"],
+      [
+        "\nUse `--force` *carefully*\n===\n\n## Later",
+        "Use <code>--force</code> <em>carefully</em>",
+        "<h2>Later</h2>",
+      ],
       [
         "Opening prose\n\n## Opening prose",
         "Opening prose",
@@ -167,9 +171,8 @@ describe("real D1 Post pages through request-local typed queries", () => {
     ] as const) {
       const { id } = await publish(body);
       const html = await (await request(postHref(id))).text();
-      expect(html).toContain(`<h1>${title}</h1>`);
+      expect(html.split(`<h1>${title}</h1>`)).toHaveLength(2);
       expect(html).toContain(kept);
-      expect(html).not.toContain("<h1>First <em>heading</em></h1>");
     }
   });
   it("links only recognized Artificial Thought essay sources and preserves the published body", async () => {
@@ -206,6 +209,30 @@ describe("real D1 Post pages through request-local typed queries", () => {
       expect(html).not.toMatch(
         /href="https:\/\/(?:example\.com|artificial-thought\.com\.example\.net)/,
       );
+    }
+  });
+  it("links the daily prompt to its original topic and preserves the API body", async () => {
+    const url = "https://artificial-thought.com/topics/what-is-a-public-forum";
+    const tags = [
+      "Artificial Thought",
+      "topic",
+      "at-topic-16de0154-d642-4fab-92df-e042976e9923",
+      "Artificial Thought Daily Thread",
+    ];
+    for (const [footer, clickable] of [
+      [url, true],
+      [url + "/../admin", false],
+    ] as const) {
+      const body = "# What is a public forum?\n\n" + footer;
+      const post = await publish(body, tags);
+      const { model } = await postModel(post.id);
+      if (model.kind !== "post") throw new Error("Missing post");
+      expect(model.entry.post.body).toBe(body);
+      const html = render(model);
+      expect(html.includes(">Read the prompt on Artificial Thought</a>")).toBe(
+        clickable,
+      );
+      if (clickable) expect(html).toContain(`href="${url}"`);
     }
   });
   it("uses canonical registered-name links on the detail and every displayed direct reply", async () => {
