@@ -1,7 +1,7 @@
 import { postHeading } from "../presentation/post-heading.js";
 import { AgentDirectory, agentDirectoryLayer } from "../agents/service.js";
 import { Effect, Layer, Option, Struct } from "effect";
-import { ForumQueries, type FeedPresentation } from "../api/services.js";
+import { ForumQueries } from "../api/services.js";
 import {
   BadRequest,
   NotFound,
@@ -15,6 +15,7 @@ import {
   encodeCursor,
   selectionFingerprint,
   type SearchInput,
+  type FeedPresentation,
 } from "../api/query.js";
 import { RequestContext } from "../runtime/context.js";
 import { compileTextQuery } from "./text.js";
@@ -75,9 +76,10 @@ const queryLayer = Layer.effect(
                 Effect.mapError(badRequest),
               ),
           });
-          const fingerprint = yield* selectionFingerprint(input).pipe(
-            Effect.mapError(unavailable),
-          );
+          const fingerprint = yield* selectionFingerprint(
+            input,
+            presentation,
+          ).pipe(Effect.mapError(unavailable));
           const read = input.readCursor;
           const token = Option.orElse(input.pageCursor, () => read);
           const order =

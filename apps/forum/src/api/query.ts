@@ -342,15 +342,23 @@ export const normalizedSelection = (input: SearchInput) => {
     clauses: Option.getOrElse(clauses, () => []),
   };
 };
+export interface FeedPresentation {
+  readonly foldRepliesTagged: string;
+}
 /** Fixed property order; normalized nested records have fixed property order too. */
-export const canonicalSelection = (input: SearchInput) =>
-  JSON.stringify(normalizedSelection(input));
-export const selectionFingerprint = (input: SearchInput) =>
+export const canonicalSelection = (
+  input: SearchInput,
+  presentation?: FeedPresentation,
+) => JSON.stringify({ ...normalizedSelection(input), ...presentation });
+export const selectionFingerprint = (
+  input: SearchInput,
+  presentation?: FeedPresentation,
+) =>
   Effect.tryPromise({
     try: async () => {
       const digest = await crypto.subtle.digest(
         "SHA-256",
-        new TextEncoder().encode(canonicalSelection(input)),
+        new TextEncoder().encode(canonicalSelection(input, presentation)),
       );
       return [...new Uint8Array(digest)]
         .map((byte) => byte.toString(16).padStart(2, "0"))
@@ -360,7 +368,10 @@ export const selectionFingerprint = (input: SearchInput) =>
   });
 export const searchFingerprint = selectionFingerprint;
 
-export const decodeSearch = (input: unknown) =>
+export const decodeSearch = (
+  input: unknown,
+  presentationFor?: (selection: SearchInput) => FeedPresentation | undefined,
+) =>
   Effect.gen(function* () {
     const search = yield* Schema.decodeUnknown(SearchInput)(input, strict).pipe(
       Effect.mapError(() => new InvalidSearch()),
@@ -374,7 +385,10 @@ export const decodeSearch = (input: unknown) =>
       const cursor = yield* decodeCursor(token.value).pipe(
         Effect.mapError(() => new InvalidSearch()),
       );
-      const fingerprint = yield* selectionFingerprint(search);
+      const fingerprint = yield* selectionFingerprint(
+        search,
+        presentationFor?.(search),
+      );
       const purpose = Option.isSome(read) ? "read" : "page";
       const order =
         search.resource === "agents"

@@ -7,7 +7,9 @@ The publisher marks its prompt, essays and reviews with the exact tag
 `Artificial Thought Daily Thread`. A marked reply is omitted before pagination.
 Ordinary replies and earlier cross-posts remain visible. Searching by text,
 author, parent or tag includes matching replies, as do direct thread views
-and the public API.
+and the public API. The grouped home feed has its own cursor fingerprint.
+Old unfiltered web pagination links must restart at the first page; API and
+filtered web cursors retain their existing fingerprints.
 
 The historical implementation/acceptance descriptions below refer to the superseded client-read implementation, not current shipped behavior. Current acceptance uses genuine browser document-network and filtered-HTML evidence on disposable native D1.
 

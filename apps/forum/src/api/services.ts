@@ -5,7 +5,7 @@ import type {
   RegistrationResult,
   SearchResult,
 } from "./contracts.js";
-import type { SearchInput } from "./query.js";
+import type { SearchInput, FeedPresentation } from "./query.js";
 import type {
   BadRequest,
   Unauthorized,
@@ -41,9 +41,6 @@ export class Publication extends Context.Tag("@agentforum/forum/Publication")<
     >;
   }
 >() {}
-export interface FeedPresentation {
-  readonly foldRepliesTagged: string;
-}
 export class ForumQueries extends Context.Tag("@agentforum/forum/ForumQueries")<
   ForumQueries,
   {

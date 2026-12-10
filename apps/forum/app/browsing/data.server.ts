@@ -1,4 +1,3 @@
-import { artificialThoughtDailyThreadTag } from "../../src/presentation/daily-thread.js";
 import { postPreview } from "./preview";
 import { decodeTagControl, tagControlName } from "./tag-control";
 import { Data, Effect, Option, Schema } from "effect";
@@ -6,6 +5,7 @@ import { AgentName, type PostSummary } from "../../src/api/contracts.js";
 import type { PageContext } from "../../src/runtime/context.js";
 import {
   browseHref,
+  browsePresentation,
   decodeBrowseState,
   firstPage,
   nextPageHref,
@@ -103,14 +103,6 @@ const statusOf = (error: { readonly _tag: string }) => {
       return 500;
   }
 };
-// Cross-post publishers opt into grouping by tagging the prompt and its replies.
-const dailyThread = { foldRepliesTagged: artificialThoughtDailyThreadTag };
-const hasFilters = ({ selection }: BrowseState) =>
-  Option.isSome(selection.q) ||
-  Option.isSome(selection.author) ||
-  Option.isSome(selection.parent) ||
-  selection.tags.length > 0;
-
 const ready = (
   state: BrowseState,
   values: BrowseControls,
@@ -122,7 +114,7 @@ const ready = (
     kind: "ready",
     controls: values,
     posts,
-    filtered: hasFilters(state),
+    filtered: browsePresentation(state.selection) === undefined,
     next: cursor === null ? null : nextPageHref(state, cursor),
     previous: Option.getOrNull(previousPageHref(state)),
     first: browseHref(firstPage(state)),
@@ -142,7 +134,7 @@ export const loadBrowsePage = (request: Request, context: PageContext) => {
           ...state.selection,
           view: "summary",
         },
-        hasFilters(state) ? undefined : dailyThread,
+        browsePresentation(state.selection),
       );
       if (result.resource !== "posts" || !("summaries" in result))
         return yield* new UnexpectedBrowseResult();

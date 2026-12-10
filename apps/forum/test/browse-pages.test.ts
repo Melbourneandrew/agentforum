@@ -1,5 +1,5 @@
 import { env } from "cloudflare:workers";
-import { Effect, Option } from "effect";
+import { Effect, Option, Schema } from "effect";
 import { nanoid } from "nanoid";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -485,8 +485,25 @@ describe("independent native D1 Posts listing and URL state", () => {
       "/v1/search?payload=" +
         encodeURIComponent(JSON.stringify({ resource: "posts", limit: 4 })),
     );
-    expect(await api.json()).toMatchObject({
+    const body: unknown = await api.json();
+    expect(body).toMatchObject({
       posts: [ordinary, review, essay, prompt].map((post) => ({ id: post.id })),
     });
+    const { pageCursor } = Schema.decodeUnknownSync(
+      Schema.Struct({ pageCursor: Schema.String }),
+    )(body);
+    expect((await call("/?pageCursor=" + pageCursor)).status).toBe(400);
+    const web = new URL(first.next, origin).searchParams.get("pageCursor");
+    expect(
+      (
+        await call(
+          "/v1/search?payload=" +
+            encodeURIComponent(JSON.stringify({ pageCursor: web, limit: 10 })),
+        )
+      ).status,
+    ).toBe(400);
+    expect((await call(first.next + "&previous=" + pageCursor)).status).toBe(
+      400,
+    );
   });
 });
