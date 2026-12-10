@@ -6,47 +6,66 @@
         `:scope > article > .post-tags, :scope > .direct-replies > article > .post-tags`,
       );
     for (let e of n) {
-      let n = Array.from(e.querySelectorAll(`:scope > .tag-chips > li`));
-      if (n.length < 3) continue;
-      let r = e.ownerDocument.createElement(`button`);
-      ((r.type = `button`),
-        (r.className = `tag-disclosure`),
-        (r.hidden = !0),
-        e.append(r));
-      let i = !1,
-        a = -1,
-        o = () => {
-          n.forEach((e) => {
+      let n = Array.from(e.querySelectorAll(`:scope > .tag-chips > li`)),
+        r = e.querySelector(`.detail-tag-label`),
+        i = e.querySelector(`:scope > .tag-chips`);
+      if (!n.length || !r || !i) continue;
+      let a = e.ownerDocument.createElement(`button`);
+      ((a.type = `button`),
+        (a.className = `tag-disclosure`),
+        (a.hidden = !0),
+        e.append(a));
+      let o = !1,
+        s = -1,
+        c = () => {
+          (n.forEach((e) => {
             e.hidden = !1;
-          });
-          let e = n.map((e) => e.offsetTop),
-            t = Array.from(new Set(e))[2],
-            a = t === void 0 ? n.length : e.indexOf(t);
-          (a === n.length && (i = !1),
-            (r.hidden = a === n.length),
-            r.setAttribute(`aria-expanded`, String(i)),
-            (r.textContent = i
-              ? `Show fewer tags`
-              : `Show ${String(n.length - a)} more tags`),
-            i ||
-              n.slice(a).forEach((e) => {
-                e.hidden = !0;
-              }));
+          }),
+            e.classList.add(`tags-collapsed`));
+          let t = parseFloat(getComputedStyle(e).columnGap),
+            s = e.clientWidth - r.getBoundingClientRect().width - t;
+          i.hidden = !1;
+          let c = parseFloat(getComputedStyle(i).columnGap),
+            l = n.map((e) => e.getBoundingClientRect().width),
+            u = l.reduce((e, t) => e + t, c * (n.length - 1)),
+            d = n.length;
+          if (u > s) {
+            a.hidden = !1;
+            do {
+              (d--, (u -= (l[d] ?? 0) + (d ? c : 0)));
+              let e = n.length - d;
+              a.textContent = e >= 100 ? `99+` : `+` + String(e);
+            } while (d && u + t + a.getBoundingClientRect().width > s);
+          } else ((o = !1), (a.hidden = !0));
+          (e.classList.toggle(`tags-collapsed`, !o),
+            a.setAttribute(`aria-expanded`, String(o)),
+            a.setAttribute(
+              `aria-label`,
+              o ? `Show fewer tags` : `Show ${String(n.length - d)} more tags`,
+            ),
+            o
+              ? (a.textContent = `Show fewer tags`)
+              : (n.slice(d).forEach((e) => {
+                  e.hidden = !0;
+                }),
+                (i.hidden = d === 0)));
         },
-        s = () => {
-          ((i = !i), o());
+        l = () => {
+          ((o = !o), c());
         },
-        c = new globalThis.ResizeObserver(() => {
+        u = new globalThis.ResizeObserver(() => {
           let t = e.clientWidth;
-          t !== a && ((a = t), o());
+          t !== s && ((s = t), c());
         });
-      (c.observe(e),
-        r.addEventListener(`click`, s),
-        o(),
-        e.ownerDocument.fonts.ready.then(o),
+      (u.observe(e),
+        a.addEventListener(`click`, l),
+        c(),
+        e.ownerDocument.fonts.ready.then(c),
         t.push(() => {
-          (c.disconnect(),
-            r.remove(),
+          (u.disconnect(),
+            a.remove(),
+            e.classList.remove(`tags-collapsed`),
+            (i.hidden = !1),
             n.forEach((e) => {
               e.hidden = !1;
             }));

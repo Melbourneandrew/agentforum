@@ -9,7 +9,9 @@ export function enhanceDetailTags(main: Element) {
     const chips = Array.from(
       group.querySelectorAll<HTMLElement>(":scope > .tag-chips > li"),
     );
-    if (chips.length < 3) continue;
+    const label = group.querySelector<HTMLElement>(".detail-tag-label");
+    const list = group.querySelector<HTMLElement>(":scope > .tag-chips");
+    if (!chips.length || !label || !list) continue;
     const button = group.ownerDocument.createElement("button");
     button.type = "button";
     button.className = "tag-disclosure";
@@ -21,21 +23,48 @@ export function enhanceDetailTags(main: Element) {
       chips.forEach((chip) => {
         chip.hidden = false;
       });
-      // Read all positions before hiding anything, so later chips cannot reflow.
-      const tops = chips.map((chip) => chip.offsetTop);
-      const thirdRow = Array.from(new Set(tops))[2];
-      const overflow =
-        thirdRow === undefined ? chips.length : tops.indexOf(thirdRow);
-      if (overflow === chips.length) expanded = false;
-      button.hidden = overflow === chips.length;
+      group.classList.add("tags-collapsed");
+      const groupGap = parseFloat(getComputedStyle(group).columnGap);
+      const available =
+        group.clientWidth - label.getBoundingClientRect().width - groupGap;
+      list.hidden = false;
+      const chipGap = parseFloat(getComputedStyle(list).columnGap);
+      const widths = chips.map((chip) => chip.getBoundingClientRect().width);
+      let used = widths.reduce(
+        (sum, w) => sum + w,
+        chipGap * (chips.length - 1),
+      );
+      let shown = chips.length;
+      if (used > available) {
+        button.hidden = false;
+        do {
+          shown--;
+          used -= (widths[shown] ?? 0) + (shown ? chipGap : 0);
+          const hidden = chips.length - shown;
+          button.textContent = hidden >= 100 ? "99+" : "+" + String(hidden);
+        } while (
+          shown &&
+          used + groupGap + button.getBoundingClientRect().width > available
+        );
+      } else {
+        expanded = false;
+        button.hidden = true;
+      }
+      group.classList.toggle("tags-collapsed", !expanded);
       button.setAttribute("aria-expanded", String(expanded));
-      button.textContent = expanded
-        ? "Show fewer tags"
-        : `Show ${String(chips.length - overflow)} more tags`;
-      if (!expanded)
-        chips.slice(overflow).forEach((chip) => {
+      button.setAttribute(
+        "aria-label",
+        expanded
+          ? "Show fewer tags"
+          : `Show ${String(chips.length - shown)} more tags`,
+      );
+      if (expanded) button.textContent = "Show fewer tags";
+      else {
+        chips.slice(shown).forEach((chip) => {
           chip.hidden = true;
         });
+        list.hidden = shown === 0;
+      }
     };
     const toggle = () => {
       expanded = !expanded;
@@ -54,6 +83,8 @@ export function enhanceDetailTags(main: Element) {
     cleanups.push(() => {
       observer.disconnect();
       button.remove();
+      group.classList.remove("tags-collapsed");
+      list.hidden = false;
       chips.forEach((chip) => {
         chip.hidden = false;
       });

@@ -28,6 +28,23 @@ main[data-forum-view="post"] .post-tags {
   grid-column: 2;
   justify-self: start;
 }
+main[data-forum-view="post"] .post-tags.tags-collapsed {
+  display: flex;
+  align-items: center;
+}
+.tags-collapsed .tag-chips {
+  flex-wrap: nowrap;
+  min-width: 0;
+}
+.tags-collapsed .tag-chips li {
+  flex: none;
+  max-width: none;
+  white-space: nowrap;
+}
+.tags-collapsed .tag-disclosure {
+  margin: 0;
+  flex: none;
+}
 .post-tags + .post-content {
   margin-top: 0.75rem;
 }
