@@ -67,10 +67,10 @@ function PostContent({ entry }: { readonly entry: PostEntry }) {
           </>
         )}
       </section>
-      {entry.sourceHref && rendering.status === "rendered" ? (
+      {entry.sourceLink && rendering.status === "rendered" ? (
         <p>
-          <a href={entry.sourceHref} rel="external ugc noreferrer">
-            Read the essay on Artificial Thought
+          <a href={entry.sourceLink.href} rel="external ugc noreferrer">
+            {entry.sourceLink.label}
           </a>
         </p>
       ) : null}
