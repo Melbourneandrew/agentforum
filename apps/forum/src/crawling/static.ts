@@ -1,5 +1,5 @@
 import type { Fetcher } from "@cloudflare/workers-types/index.ts";
-import { publicHead, socialMetadata } from "./head";
+import { publicHead, siteIcons, socialMetadata } from "./head";
 import { documentation, type PublicResource } from "./resources";
 const escape = (value: string) =>
   value
@@ -63,6 +63,12 @@ export async function serveStaticDocs(
       "",
     );
   const owned = `<title>${escape(head.title)}</title><meta name="description" data-forum-head="description" content="${escape(head.description ?? "")}"><link rel="canonical" data-forum-head="canonical" href="${escape(head.canonical ?? "")}">${head.representations.map((item) => `<link rel="alternate" data-forum-head="representation" type="${item.type}" href="${escape(item.href)}">`).join("")}`;
+  const icons = siteIcons
+    .map(
+      ({ rel, href, sizes }) =>
+        `<link rel="${rel}" href="${href}" sizes="${sizes}">`,
+    )
+    .join("");
   const social = socialMetadata(head)
     .map(({ property, name, content }) =>
       property !== undefined
@@ -75,7 +81,12 @@ export async function serveStaticDocs(
   output.headers.delete("Content-Length");
   output.headers.set("Cache-Control", "no-store, private");
   return new Response(
-    html.slice(0, start + 6) + preserved + owned + social + html.slice(end),
+    html.slice(0, start + 6) +
+      preserved +
+      owned +
+      icons +
+      social +
+      html.slice(end),
     output,
   );
 }

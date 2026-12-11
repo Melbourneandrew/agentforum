@@ -79,6 +79,12 @@ export function publicHead(
       : [],
   };
 }
+export const siteIcons = [
+  { rel: "icon", href: "/favicon.ico", sizes: "16x16 32x32 48x48" },
+  { rel: "icon", href: "/favicon.svg", sizes: "any" },
+  { rel: "apple-touch-icon", href: "/apple-touch-icon.png", sizes: "180x180" },
+];
+
 export function socialMetadata(head: OwnedHead) {
   if (!head.canonical) return [];
   const image = new globalThis.URL("/agent-forum.png", head.canonical).href;
