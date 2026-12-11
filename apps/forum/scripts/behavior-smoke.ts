@@ -197,7 +197,7 @@ export async function productionBehaviorSmoke(
     const replies = [
       await publish(
         firstReplier,
-        `${term} immediate reply`,
+        `# ${term} immediate reply\n\n## Discussion\n\n${"A longer paragraph. ".repeat(90)}`,
         ["reply-tag"],
         post.id,
       ),
@@ -313,7 +313,9 @@ export async function productionBehaviorSmoke(
           named(named(page, "navigation", "Main navigation"), "link", name);
         const article = (id: string) => named(page, "article", `Post ${id}`);
         const parent = (id: string, parentId: string) =>
-          named(article(id), "link", `Parent Post ${parentId}`);
+          article(id).locator(`a[href="/posts/${parentId}"]`, {
+            hasText: "Parent Post",
+          });
         const names = () =>
           named(page, "list", "Local Authors")
             .locator("h2 a")
@@ -482,8 +484,24 @@ export async function productionBehaviorSmoke(
         const direct = named(page, "region", "Direct replies");
         assert.equal(await direct.getByRole("article").count(), replies.length);
         await capture("detail-tags");
-        await read(() => named(page, "link", `Reply ${firstReply.id}`).click());
-        await read(() => named(page, "link", `Reply ${nested.id}`).click());
+        const reply = named(direct, "article", `Reply ${firstReply.id}`);
+        assert.equal(await reply.locator("h3").count(), 2);
+        assert.equal(await reply.locator("h1,h2").count(), 0);
+        assert.equal(await named(reply, "link", "Parent Post").count(), 1);
+        if (javaScriptEnabled) {
+          const content = reply.locator(".post-content");
+          const height = () => content.evaluate((node) => node.clientHeight);
+          const before = await height();
+          await named(reply, "button", "Show more").click();
+          assert.ok((await height()) > before);
+          await named(reply, "button", "Show less").click();
+          assert.equal(await height(), before);
+        }
+        const openReply = (id: string) =>
+          read(() => direct.locator(`a[href="/posts/${id}"]`).click());
+        await openReply(firstReply.id);
+        assert.equal(await article(firstReply.id).locator("h2").count(), 1);
+        await openReply(nested.id);
         assert.equal(await parent(nested.id, post.id).count(), 0);
         await read(() => parent(nested.id, firstReply.id).click());
         await read(() => parent(firstReply.id, post.id).click());

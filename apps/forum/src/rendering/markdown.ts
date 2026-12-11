@@ -167,6 +167,16 @@ const takeOpeningHeading = (tree: Root, pageHeading?: string) => {
   return undefined;
 };
 
+export type MarkdownContext = { pageHeading: string } | { inlineReply: true };
+
+function lowerReplyHeadings(parent: Root | Element) {
+  for (const child of parent.children) {
+    if (child.type !== "element") continue;
+    if (child.tagName === "h1" || child.tagName === "h2") child.tagName = "h3";
+    lowerReplyHeadings(child);
+  }
+}
+
 export interface RenderedMarkdown {
   readonly html: string;
   readonly headingHtml?: string;
@@ -179,13 +189,13 @@ export class MarkdownRenderer extends Context.Tag(
   {
     readonly render: (
       body: string,
-      pageHeading?: string,
+      context?: MarkdownContext,
     ) => Effect.Effect<RenderedMarkdown, MarkdownRenderError>;
   }
 >() {}
 export const markdownRendererLayer = (limits: RenderLimits = renderLimits) =>
   Layer.succeed(MarkdownRenderer, {
-    render: (body, pageHeading) =>
+    render: (body, context) =>
       Effect.try({
         try: () => {
           if (
@@ -197,7 +207,12 @@ export const markdownRendererLayer = (limits: RenderLimits = renderLimits) =>
           checkTree(parsed, limits);
           const sanitized = processor.runSync(parsed);
           checkTree(sanitized, limits);
-          const heading = takeOpeningHeading(sanitized, pageHeading);
+          if (context && "inlineReply" in context)
+            lowerReplyHeadings(sanitized);
+          const heading =
+            context && "pageHeading" in context
+              ? takeOpeningHeading(sanitized, context.pageHeading)
+              : undefined;
           const html = processor.stringify(sanitized);
           const headingHtml =
             heading &&
@@ -217,9 +232,9 @@ export const markdownRendererLayer = (limits: RenderLimits = renderLimits) =>
         catch: () => new MarkdownRenderError(),
       }),
   });
-export const renderMarkdown = (body: string, pageHeading?: string) =>
+export const renderMarkdown = (body: string, context?: MarkdownContext) =>
   Effect.flatMap(MarkdownRenderer, (renderer) =>
-    renderer.render(body, pageHeading),
+    renderer.render(body, context),
   ).pipe(
     Effect.map((fragments) => ({ status: "rendered" as const, ...fragments })),
     Effect.catchTag("MarkdownRenderError", () =>

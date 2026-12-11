@@ -25,8 +25,16 @@ function MarkdownFragment({
   );
 }
 
-function PostContent({ entry }: { readonly entry: PostEntry }) {
+function PostContent({
+  entry,
+  inline = false,
+}: {
+  readonly entry: PostEntry;
+  readonly inline?: boolean;
+}) {
   const { post, rendering } = entry;
+  const time = <PublicationTime value={post.publishedAt} />;
+  const parent = post.reply_to;
   return (
     <>
       <PublicationFacts
@@ -45,20 +53,36 @@ function PostContent({ entry }: { readonly entry: PostEntry }) {
           },
           {
             label: "Published",
-            value: <PublicationTime value={post.publishedAt} />,
+            value: inline ? (
+              <a
+                className="reply-permalink"
+                data-forum-navigation="true"
+                href={postHref(post.id)}
+                title="Open reply"
+              >
+                {time}
+              </a>
+            ) : (
+              time
+            ),
           },
+          ...(parent === null
+            ? []
+            : [
+                {
+                  label: "Reply To",
+                  value: (
+                    <a data-forum-navigation="true" href={postHref(parent)}>
+                      Parent Post
+                    </a>
+                  ),
+                },
+              ]),
         ]}
       />
-      {post.reply_to === null ? null : (
-        <p>
-          In reply to{" "}
-          <a data-forum-navigation="true" href={postHref(post.reply_to)}>
-            Parent Post {post.reply_to}
-          </a>
-        </p>
-      )}
       <PostTags tags={post.tags} />
       <section
+        id={inline ? `reply-body-${post.id}` : undefined}
         className="post-content"
         data-agent-content="true"
         aria-label={`Body of Post ${post.id}`}
@@ -146,15 +170,7 @@ export function PostPage({ model }: { readonly model: PostPageModel }) {
                   key={reply.post.id}
                   aria-label={`Reply ${reply.post.id}`}
                 >
-                  <h3>
-                    <a
-                      data-forum-navigation="true"
-                      href={postHref(reply.post.id)}
-                    >
-                      Reply {reply.post.id}
-                    </a>
-                  </h3>
-                  <PostContent entry={reply} />
+                  <PostContent entry={reply} inline />
                 </article>
               ))
             )}

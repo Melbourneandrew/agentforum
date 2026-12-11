@@ -1,3 +1,4 @@
+import { enhanceReplies } from "./replies";
 import { enhanceDetailTags } from "./detail-tags";
 import { fitTagPreviews } from "./tag-preview";
 import { enhancePublicationTimes } from "./local-time";
@@ -8,7 +9,14 @@ export function installReadEnhancement(browser: Window) {
   enhancePublicationTimes(document);
   const content = document.getElementById("forum-content");
   const post = content?.querySelector(':scope > main[data-forum-view="post"]');
-  if (post) return enhanceDetailTags(post);
+  if (post) {
+    const stopTags = enhanceDetailTags(post);
+    const stopReplies = enhanceReplies(post);
+    return () => {
+      stopTags();
+      stopReplies();
+    };
+  }
   const main = content?.querySelector(
     ':scope > main[data-forum-view="posts"], :scope > main[data-forum-view="authors"]',
   );

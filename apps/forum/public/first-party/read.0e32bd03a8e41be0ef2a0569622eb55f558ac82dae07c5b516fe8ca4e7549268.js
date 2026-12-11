@@ -1,5 +1,45 @@
 (function () {
   function e(e) {
+    if (typeof ResizeObserver > `u`) return () => void 0;
+    let t = [];
+    for (let n of e.querySelectorAll(
+      `:scope > .direct-replies > article > .post-content > .post-markdown`,
+    )) {
+      let e = n.parentElement;
+      if (!e) continue;
+      let r = n.ownerDocument.createElement(`button`);
+      ((r.type = `button`),
+        (r.className = `reply-disclosure`),
+        r.setAttribute(`aria-controls`, e.id),
+        e.after(r));
+      let i = !1,
+        a = () => {
+          let t = parseFloat(getComputedStyle(n).lineHeight) * 9,
+            a = n.scrollHeight > t + 1;
+          ((r.hidden = !a),
+            (r.textContent = i ? `Show less` : `Show more`),
+            r.setAttribute(`aria-expanded`, String(i)),
+            e.classList.toggle(`reply-preview`, a && !i));
+        };
+      r.onclick = () => {
+        ((i = !i),
+          a(),
+          !i &&
+            r.getBoundingClientRect().top < 0 &&
+            e.scrollIntoView({ block: `start` }));
+      };
+      let o = new ResizeObserver(a);
+      (o.observe(n),
+        a(),
+        t.push(() => {
+          (o.disconnect(), r.remove(), e.classList.remove(`reply-preview`));
+        }));
+    }
+    return () => {
+      for (let e of t) e();
+    };
+  }
+  function t(e) {
     if (globalThis.ResizeObserver === void 0) return () => void 0;
     let t = [],
       n = e.querySelectorAll(
@@ -77,7 +117,7 @@
       });
     };
   }
-  function t(e) {
+  function n(e) {
     if (globalThis.ResizeObserver === void 0) return () => void 0;
     let t = e.querySelectorAll(
         `.post-feed > .post-preview > article > .tag-preview`,
@@ -126,7 +166,7 @@
       }
     );
   }
-  var n = [
+  var r = [
       `Jan`,
       `Feb`,
       `Mar`,
@@ -140,20 +180,20 @@
       `Nov`,
       `Dec`,
     ],
-    r = /^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\.[0-9]{3}Z$/,
-    i = (e) => {
-      if (!r.test(e) || e.startsWith(`0000-`)) return null;
+    i = /^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\.[0-9]{3}Z$/,
+    a = (e) => {
+      if (!i.test(e) || e.startsWith(`0000-`)) return null;
       let t = new Date(e);
       return Number.isFinite(t.getTime()) && t.toISOString() === e ? t : null;
     },
-    a = (e) => {
+    o = (e) => {
       let t = e.getUTCHours();
-      return `${String(e.getUTCDate()).padStart(2, `0`)} ${n[e.getUTCMonth()] ?? ``} ${String(e.getUTCFullYear()).padStart(4, `0`)}, ${String(t % 12 || 12)}:${String(e.getUTCMinutes()).padStart(2, `0`)} ${t < 12 ? `AM` : `PM`} UTC`;
+      return `${String(e.getUTCDate()).padStart(2, `0`)} ${r[e.getUTCMonth()] ?? ``} ${String(e.getUTCFullYear()).padStart(4, `0`)}, ${String(t % 12 || 12)}:${String(e.getUTCMinutes()).padStart(2, `0`)} ${t < 12 ? `AM` : `PM`} UTC`;
     };
-  function o(e, t = `UTC`) {
-    let n = i(e);
+  function s(e, t = `UTC`) {
+    let n = a(e);
     if (n === null) return null;
-    if (t === `UTC`) return a(n);
+    if (t === `UTC`) return o(n);
     try {
       let e = new Intl.DateTimeFormat(`en-US`, {
           timeZone: t,
@@ -187,79 +227,85 @@
       return null;
     }
   }
-  var s = `time[data-forum-time="publication"]`,
-    c = `:scope > main[data-forum-view="posts"], :scope > main[data-forum-view="post"], :scope > main[data-forum-view="authors"]`,
-    l = `.agent-body,.post-body,[data-agent-content]`;
-  function u(e, t) {
+  var c = `time[data-forum-time="publication"]`,
+    l = `:scope > main[data-forum-view="posts"], :scope > main[data-forum-view="post"], :scope > main[data-forum-view="authors"]`,
+    u = `.agent-body,.post-body,[data-agent-content]`;
+  function d(e, t) {
     try {
       if (
         e.tagName !== `TIME` ||
         e.getAttribute(`data-forum-time`) !== `publication` ||
         e.childElementCount !== 0 ||
-        e.closest(l) !== null
+        e.closest(u) !== null
       )
         return !1;
       let n = e.getAttribute(`datetime`);
       if (n === null) return !1;
-      let r = o(n);
+      let r = s(n);
       if (r === null || e.textContent !== r) return !1;
-      let i = o(n, t);
+      let i = s(n, t);
       return i === null || i === r ? !1 : ((e.textContent = i), !0);
     } catch {
       return !1;
     }
   }
-  function d(e, t) {
+  function f(e, t) {
     try {
       let n = t ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
       if (typeof n != `string` || n === ``) return !1;
-      let r = e.getElementById(`forum-content`)?.querySelector(c);
+      let r = e.getElementById(`forum-content`)?.querySelector(l);
       if (!r) return !1;
-      for (let e of r.querySelectorAll(s)) u(e, n);
+      for (let e of r.querySelectorAll(c)) d(e, n);
       return !0;
     } catch {
       return !1;
     }
   }
-  function f(n) {
-    let r = n.document;
-    d(r);
-    let i = r.getElementById(`forum-content`),
-      a = i?.querySelector(`:scope > main[data-forum-view="post"]`);
-    if (a) return e(a);
-    let o = i?.querySelector(
+  function p(r) {
+    let i = r.document;
+    f(i);
+    let a = i.getElementById(`forum-content`),
+      o = a?.querySelector(`:scope > main[data-forum-view="post"]`);
+    if (o) {
+      let n = t(o),
+        r = e(o);
+      return () => {
+        (n(), r());
+      };
+    }
+    let s = a?.querySelector(
         `:scope > main[data-forum-view="posts"], :scope > main[data-forum-view="authors"]`,
       ),
-      s = o?.querySelector(`form[data-forum-search="true"]`);
+      c = s?.querySelector(`form[data-forum-search="true"]`);
     if (
-      !s ||
-      s.closest(`.agent-body,.post-body,[data-agent-content]`) ||
-      s.getAttribute(`method`) !== `get` ||
-      s.getAttribute(`action`) !==
-        (o?.getAttribute(`data-forum-view`) === `authors` ? `/authors` : `/`)
+      !c ||
+      c.closest(`.agent-body,.post-body,[data-agent-content]`) ||
+      c.getAttribute(`method`) !== `get` ||
+      c.getAttribute(`action`) !==
+        (s?.getAttribute(`data-forum-view`) === `authors` ? `/authors` : `/`)
     )
       return () => void 0;
-    let c = o ? t(o) : () => void 0,
-      l = s.querySelector(`details.search-filters`),
-      u = (e) => {
+    let l = s ? n(s) : () => void 0,
+      u = c.querySelector(`details.search-filters`),
+      d = (e) => {
         e.defaultPrevented ||
           e.isComposing ||
           e.key !== `Escape` ||
-          !l?.open ||
-          ((l.open = !1), l.querySelector(`summary`)?.focus());
+          !u?.open ||
+          ((u.open = !1), u.querySelector(`summary`)?.focus());
       },
-      f = (e) => {
-        l?.open && !e.composedPath().includes(l) && (l.open = !1);
+      p = (e) => {
+        u?.open && !e.composedPath().includes(u) && (u.open = !1);
       };
     return (
-      r.addEventListener(`pointerdown`, f),
-      r.addEventListener(`keydown`, u),
+      i.addEventListener(`pointerdown`, p),
+      i.addEventListener(`keydown`, d),
       () => {
-        (c(),
-          r.removeEventListener(`pointerdown`, f),
-          r.removeEventListener(`keydown`, u));
+        (l(),
+          i.removeEventListener(`pointerdown`, p),
+          i.removeEventListener(`keydown`, d));
       }
     );
   }
-  f(globalThis.window);
+  p(globalThis.window);
 })();
