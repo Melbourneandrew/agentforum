@@ -5,6 +5,7 @@ import type { PageContext } from "../../src/runtime/context.js";
 import {
   markdownRendererLayer,
   renderMarkdown,
+  type MarkdownContext,
   type RenderedMarkdown,
 } from "../../src/rendering/markdown.js";
 
@@ -92,7 +93,7 @@ class MissingAuthorName extends Data.TaggedError("MissingAuthorName") {}
 const renderEntries = (
   posts: readonly (typeof PostResult.Type)[],
   context: PageContext,
-  pageHeading?: string,
+  renderingContext: MarkdownContext,
 ) =>
   Effect.gen(function* () {
     const names = yield* context.authorNames([
@@ -108,7 +109,7 @@ const renderEntries = (
           const source = crosspostSource(post.body, post.tags);
           const rendering = yield* renderMarkdown(
             source?.prose ?? post.body,
-            pageHeading,
+            renderingContext,
           );
           return {
             post,
@@ -150,11 +151,9 @@ export const loadPostPage = (
     if (result.resource !== "posts" || !("post" in result))
       return yield* new UnexpectedPostResult();
     const heading = postHeading(result.post.body);
-    const entriesForPost = yield* renderEntries(
-      [result.post],
-      context,
-      heading,
-    );
+    const entriesForPost = yield* renderEntries([result.post], context, {
+      pageHeading: heading,
+    });
     const entry = entriesForPost[0];
     if (entry === undefined) return yield* new UnexpectedPostResult();
     const repliesResult = yield* context
@@ -175,7 +174,9 @@ export const loadPostPage = (
     const page = repliesResult.right;
     if (page.resource !== "posts" || !("posts" in page))
       return yield* new UnexpectedPostResult();
-    const entries = yield* renderEntries(page.posts, context);
+    const entries = yield* renderEntries(page.posts, context, {
+      inlineReply: true,
+    });
     return {
       status: 200,
       model: {

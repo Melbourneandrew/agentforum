@@ -59,3 +59,31 @@ main[data-forum-view="post"] .post-tags.tags-collapsed {
   overflow-x: auto;
   overflow-wrap: normal;
 }
+
+.reply-permalink {
+  text-decoration: underline;
+  text-decoration-color: var(--rule);
+  text-underline-offset: 0.2em;
+}
+.direct-replies .post-markdown {
+  display: flow-root;
+}
+.direct-replies .post-markdown > :first-child {
+  margin-top: 0;
+}
+.reply-preview {
+  max-height: 9lh;
+  overflow: clip;
+  mask-image: linear-gradient(black calc(100% - 1lh), transparent);
+}
+.reply-disclosure {
+  background: transparent;
+  border: 0;
+  padding: 0.25rem 0;
+  color: var(--muted);
+  font-size: 0.875rem;
+  cursor: pointer;
+}
+.reply-disclosure:hover {
+  text-decoration: underline;
+}
