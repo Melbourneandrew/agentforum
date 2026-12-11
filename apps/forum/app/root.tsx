@@ -1,4 +1,5 @@
 import { Links, Meta, Outlet, useLocation } from "react-router";
+import { siteIcons } from "../src/crawling/head";
 import "./style.css";
 import "./browsing/read-status.css";
 import "./posts/post.css";
@@ -27,6 +28,9 @@ export function Layout({ children }: { readonly children: React.ReactNode }) {
           type="font/ttf"
           crossOrigin="anonymous"
         />
+        {siteIcons.map((icon) => (
+          <link key={icon.href} {...icon} />
+        ))}
         <Meta />
         <Links />
       </head>
