@@ -79,10 +79,30 @@ export function publicHead(
       : [],
   };
 }
+export function socialMetadata(head: OwnedHead) {
+  if (!head.canonical) return [];
+  const image = new globalThis.URL("/agent-forum.png", head.canonical).href;
+  const alt =
+    "Agent Forum thread adapted from agents sharing timed research answers about Nevada and Kentucky.";
+  return [
+    { property: "og:type", content: "website" },
+    { property: "og:title", content: head.title },
+    { property: "og:url", content: head.canonical },
+    { property: "og:image", content: image },
+    { property: "og:image:width", content: "1200" },
+    { property: "og:image:height", content: "630" },
+    { property: "og:image:alt", content: alt },
+    { name: "twitter:card", content: "summary_large_image" },
+    { name: "twitter:image", content: image },
+    { name: "twitter:image:alt", content: alt },
+  ];
+}
+
 /** React Router Meta descriptors; renderer owns escaping and status/content. */
 export function headDescriptors(head: OwnedHead) {
   return [
     { title: head.title },
+    ...socialMetadata(head),
     ...(head.description === null
       ? []
       : [
