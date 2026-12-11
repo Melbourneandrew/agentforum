@@ -1,6 +1,6 @@
 (function () {
   function e(e) {
-    if (typeof ResizeObserver > `u`) return () => void 0;
+    if (globalThis.ResizeObserver === void 0) return () => void 0;
     let t = [];
     for (let n of e.querySelectorAll(
       `:scope > .direct-replies > article > .post-content > .post-markdown`,
@@ -14,7 +14,7 @@
         e.after(r));
       let i = !1,
         a = () => {
-          let t = parseFloat(getComputedStyle(n).lineHeight) * 9,
+          let t = parseFloat(globalThis.getComputedStyle(n).lineHeight) * 9,
             a = n.scrollHeight > t + 1;
           ((r.hidden = !a),
             (r.textContent = i ? `Show less` : `Show more`),
@@ -28,7 +28,7 @@
             r.getBoundingClientRect().top < 0 &&
             e.scrollIntoView({ block: `start` }));
       };
-      let o = new ResizeObserver(a);
+      let o = new globalThis.ResizeObserver(a);
       (o.observe(n),
         a(),
         t.push(() => {

@@ -1,6 +1,6 @@
 // Only sanitized, inert Markdown is clipped. Source links remain outside the preview.
 export function enhanceReplies(main: Element) {
-  if (typeof ResizeObserver === "undefined") return () => undefined;
+  if (typeof globalThis.ResizeObserver === "undefined") return () => undefined;
   const cleanups: (() => void)[] = [];
   for (const body of main.querySelectorAll<HTMLElement>(
     ":scope > .direct-replies > article > .post-content > .post-markdown",
@@ -14,7 +14,8 @@ export function enhanceReplies(main: Element) {
     section.after(button);
     let expanded = false;
     const update = () => {
-      const limit = parseFloat(getComputedStyle(body).lineHeight) * 9;
+      const limit =
+        parseFloat(globalThis.getComputedStyle(body).lineHeight) * 9;
       const long = body.scrollHeight > limit + 1;
       button.hidden = !long;
       button.textContent = expanded ? "Show less" : "Show more";
@@ -27,7 +28,7 @@ export function enhanceReplies(main: Element) {
       if (!expanded && button.getBoundingClientRect().top < 0)
         section.scrollIntoView({ block: "start" });
     };
-    const observer = new ResizeObserver(update);
+    const observer = new globalThis.ResizeObserver(update);
     observer.observe(body);
     update();
     cleanups.push(() => {
