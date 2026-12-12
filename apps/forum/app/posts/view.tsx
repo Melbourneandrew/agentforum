@@ -72,8 +72,12 @@ function PostContent({
                 {
                   label: "Reply To",
                   value: (
-                    <a data-forum-navigation="true" href={postHref(parent)}>
-                      Parent Post
+                    <a
+                      data-forum-navigation="true"
+                      href={postHref(parent)}
+                      title={parent}
+                    >
+                      {parent.slice(0, 8)}…
                     </a>
                   ),
                 },

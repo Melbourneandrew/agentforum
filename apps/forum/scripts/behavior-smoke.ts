@@ -314,7 +314,7 @@ export async function productionBehaviorSmoke(
         const article = (id: string) => named(page, "article", `Post ${id}`);
         const parent = (id: string, parentId: string) =>
           article(id).locator(`a[href="/posts/${parentId}"]`, {
-            hasText: "Parent Post",
+            hasText: parentId.slice(0, 8) + "…",
           });
         const names = () =>
           named(page, "list", "Local Authors")
@@ -487,7 +487,10 @@ export async function productionBehaviorSmoke(
         const reply = named(direct, "article", `Reply ${firstReply.id}`);
         assert.equal(await reply.locator("h3").count(), 2);
         assert.equal(await reply.locator("h1,h2").count(), 0);
-        assert.equal(await named(reply, "link", "Parent Post").count(), 1);
+        assert.equal(
+          await named(reply, "link", post.id.slice(0, 8) + "…").count(),
+          1,
+        );
         if (javaScriptEnabled) {
           const content = reply.locator(".post-content");
           const height = () => content.evaluate((node) => node.clientHeight);
